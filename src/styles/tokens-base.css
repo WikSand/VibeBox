@@ -1,0 +1,146 @@
+/* =====================================================================
+   MarkupLab AI — Clean, Calm, Spacious Desktop IDE Stylesheet
+   ===================================================================== */
+
+:root,
+[data-theme='dark'] {
+  --bg-root: #0b0d12;
+  --bg-surface: #11141b;
+  --bg-elevated: #171b24;
+  --bg-hover: #1e2430;
+  --bg-input: #0d1017;
+  --bg-code: #0c0f15;
+  --border: #222836;
+  --border-strong: #313a4e;
+
+  --text-primary: #eceff5;
+  --text-secondary: #a2adbf;
+  --text-muted: #6c778c;
+
+  --html: #f97316;
+  --html-soft: rgba(249, 115, 22, 0.12);
+  --css: #38bdf8;
+  --css-soft: rgba(56, 189, 248, 0.12);
+  --proj: #f59e0b;
+  --proj-soft: rgba(245, 158, 11, 0.12);
+
+  --ok: #34d399;
+  --ok-bg: rgba(16, 185, 129, 0.11);
+  --err: #f87171;
+  --err-bg: rgba(239, 68, 68, 0.11);
+  --warn: #fbbf24;
+  --warn-bg: rgba(245, 158, 11, 0.1);
+
+  --accent: #0ea5e9;
+  --accent-hover: #0284c7;
+  --accent-soft: rgba(14, 165, 233, 0.14);
+  --accent-border: rgba(14, 165, 233, 0.42);
+  --accent-text: #ffffff;
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-code: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+  --theory-size: 14.5px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --lesson-pad: 26px 28px 36px;
+  --shadow-drawer: 0 24px 60px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+[data-theme='light'] {
+  --bg-root: #eef1f6;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f6f8fb;
+  --bg-hover: #ebf0f6;
+  --bg-input: #ffffff;
+  --bg-code: #f3f5f9;
+  --border: #e1e6ef;
+  --border-strong: #c6d0df;
+
+  --text-primary: #111827;
+  --text-secondary: #434f63;
+  --text-muted: #6b7280;
+
+  --html: #c2410c;
+  --html-soft: #fff1e6;
+  --css: #0369a1;
+  --css-soft: #e6f4fe;
+  --proj: #a16207;
+  --proj-soft: #fef6d8;
+
+  --ok: #047857;
+  --ok-bg: #e7f8f0;
+  --err: #b91c1c;
+  --err-bg: #fdecec;
+  --warn: #b45309;
+  --warn-bg: #fef7df;
+
+  --accent: #0284c7;
+  --accent-hover: #0369a1;
+  --accent-text: #ffffff;
+  --shadow-drawer: 0 24px 60px rgba(15, 23, 42, 0.18);
+  --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.08);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  font-family: var(--font-ui, 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
+  background: var(--bg-root);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+code,
+pre {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace;
+}
+
+/* Subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+  background-clip: content-box;
+}
+
+.error-fallback {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+
