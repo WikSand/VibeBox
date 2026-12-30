@@ -1,12 +1,14 @@
-@import './tokens-base.css';
-@import './shell-sidebar.css';
-@import './lesson-pane.css';
-@import './editor-preview-ai.css';
-@import './views.css';
-@import './modals-utils.css';
-@import './multicourse-shell.css';
-@import './courses-hub.css';
-@import './settings-modal.css';
-@import './course-builder.css';
-@import './vibebox-v2.css';
-@import './workspace-v2.css';
+@layer base, layout, components, features, overrides;
+
+@import './tokens-base.css' layer(base);
+@import './shell-sidebar.css' layer(layout);
+@import './multicourse-shell.css' layer(layout);
+@import './lesson-pane.css' layer(components);
+@import './editor-preview-ai.css' layer(components);
+@import './modals-utils.css' layer(components);
+@import './workspace-v2.css' layer(components);
+@import './views.css' layer(features);
+@import './courses-hub.css' layer(features);
+@import './settings-modal.css' layer(features);
+@import './course-builder.css' layer(features);
+@import './vibebox-v2.css' layer(overrides);

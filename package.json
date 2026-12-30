@@ -8,6 +8,11 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vite build",
+    "build:web": "node -e \"process.env.VITE_CODE_SPLIT='1'; import('child_process').then(m => m.execSync('npx vite build', { stdio: 'inherit', env: process.env }))\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify": "npm run typecheck && npm run test && npm run build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "server": "node server.mjs",
     "start": "npm run build && node server.mjs",
@@ -37,13 +42,18 @@
     "express": "^4.21.2",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^35.0.0",
     "electron-builder": "^25.1.8",
-    "vite": "^6.2.0"
+    "typescript": "^7.1.2",
+    "vite": "^6.2.0",
+    "vitest": "^5.1.2"
   },
   "build": {
     "appId": "com.markuplab.ai",

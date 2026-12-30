@@ -304,7 +304,7 @@ function classifyZipEntries(allEntries) {
     const idxEntry = allEntries.find((e) => e.name === `${prefix}index.html`);
     if (!idxEntry) continue;
     const html = idxEntry.data.toString('utf8');
-    const isDevSourceIndex = /src=["']\/?src\/main\.jsx["']/i.test(html);
+    const isDevSourceIndex = /src=["']\/?src\/main\.[jt]sx["']/i.test(html);
     if (!isDevSourceIndex) {
       const stripped = allEntries
         .filter((e) => e.name.startsWith(prefix))
@@ -699,7 +699,7 @@ async function applyLocalFolderDialog(mainWindow) {
   }
 
   const indexHtml = fs.readFileSync(path.join(targetDir, 'index.html'), 'utf-8');
-  if (/src=["']\/?src\/main\.jsx["']/i.test(indexHtml)) {
+  if (/src=["']\/?src\/main\.[jt]sx["']/i.test(indexHtml)) {
     const nested = path.join(targetDir, 'dist');
     if (fs.existsSync(path.join(nested, 'index.html'))) {
       targetDir = nested;

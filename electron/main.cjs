@@ -2,7 +2,8 @@ const { app, BrowserWindow, shell } = require('electron');
 const path = require('path');
 const { installRendererFirewall } = require('./firewall.cjs');
 const { createAppMenu } = require('./menu.cjs');
-const { registerIpcHandlers } = require('./ipc.cjs');
+const { registerIpcHandlers } = require('./ipc/index.cjs');
+const { IPC_CHANNELS } = require('../shared/ipcChannels.cjs');
 const { resolveEntryFile, rollbackPatch } = require('./updater.cjs');
 const {
   setStatusListener,
@@ -25,7 +26,7 @@ let loadedPatchedEntry = false;
 
 setStatusListener((info) => {
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('tts-status', info);
+    mainWindow.webContents.send(IPC_CHANNELS.TTS_STATUS_EVENT, info);
   }
 });
 

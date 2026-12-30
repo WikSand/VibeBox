@@ -2,8 +2,11 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const { USER_DATA, loadProgress } = require('./storage.cjs');
-
-const DEFAULT_ENDPOINT = 'http://127.0.0.1:8880/v1/audio/speech';
+const {
+  DEFAULT_TTS_ENDPOINT: DEFAULT_ENDPOINT,
+  validateLoopbackTtsUrl,
+  checkKokoroHealth,
+} = require('../shared/ttsApi.cjs');
 const UPDATER_CFG_PATH = path.join(USER_DATA, 'markuplab-updater.json');
 const FALLBACK_KOKORO_HOME = path.join(USER_DATA, 'kokoro');
 
@@ -107,41 +110,8 @@ function pushLog(line) {
   }
 }
 
-function validateLoopbackTtsUrl(rawUrl) {
-  const cleaned = String(rawUrl || DEFAULT_ENDPOINT).trim();
-  const parsed = new URL(cleaned);
-  const h = parsed.hostname.toLowerCase();
-  if (
-    (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
-    (h !== '127.0.0.1' && h !== 'localhost' && h !== '::1' && h !== '[::1]')
-  ) {
-    throw new Error('Kokoro TTS разрешён только на 127.0.0.1 или localhost.');
-  }
-  return parsed;
-}
-
-async function pingKokoro(endpoint, timeoutMs = 2200) {
-  try {
-    const u = validateLoopbackTtsUrl(endpoint);
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), timeoutMs);
-    try {
-      const r = await fetch(`${u.origin}/health`, { signal: ac.signal });
-      if (r.ok) {
-        const data = await r.json().catch(() => ({}));
-        return { ok: true, engine: data.engine || 'kokoro', origin: u.origin };
-      }
-      const r2 = await fetch(`${u.origin}/v1/audio/voices`, { signal: ac.signal });
-      if (r2.ok) {
-        return { ok: true, engine: 'kokoro-fastapi', origin: u.origin };
-      }
-      return { ok: false, error: `HTTP ${r.status}` };
-    } finally {
-      clearTimeout(timer);
-    }
-  } catch {
-    return { ok: false, error: 'Сервер Kokoro не отвечает.' };
-  }
+function pingKokoro(endpoint, timeoutMs = 2200) {
+  return checkKokoroHealth(endpoint, timeoutMs);
 }
 
 function getVenvPython(venvDir) {

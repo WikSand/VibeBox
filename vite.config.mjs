@@ -1,5 +1,10 @@
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const codeSplit = process.env.VITE_CODE_SPLIT === '1';
 
 /**
  * Removes `type="module"` and `crossorigin` in production HTML so `dist/index.html`
@@ -12,7 +17,10 @@ function classicLocalScriptPlugin() {
     apply: 'build',
     transformIndexHtml(html) {
       return html
-        .replace(/<script\s+type="module"\s+crossorigin\s+src="([^"]+)"><\/script>/g, '<script defer src="$1"></script>')
+        .replace(
+          /<script\s+type="module"\s+crossorigin\s+src="([^"]+)"><\/script>/g,
+          '<script defer src="$1"></script>'
+        )
         .replace(/<script\s+type="module"\s+src="([^"]+)"><\/script>/g, '<script defer src="$1"></script>')
         .replace(/<link\s+rel="stylesheet"\s+crossorigin\s+href="([^"]+)">/g, '<link rel="stylesheet" href="$1">');
     },
@@ -20,7 +28,12 @@ function classicLocalScriptPlugin() {
 }
 
 export default defineConfig({
-  plugins: [react(), classicLocalScriptPlugin()],
+  plugins: codeSplit ? [react()] : [react(), classicLocalScriptPlugin()],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, 'src'),
+    },
+  },
   base: './',
   server: {
     host: process.env.HOST || '127.0.0.1',
@@ -37,14 +50,37 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
-    cssCodeSplit: false,
+    cssCodeSplit: codeSplit,
     rollupOptions: {
-      output: {
-        format: 'iife',
-        inlineDynamicImports: true,
-        entryFileNames: 'assets/app-[hash].js',
-        assetFileNames: 'assets/app-[hash][extname]',
-      },
+      output: codeSplit
+        ? {
+            format: 'es',
+            inlineDynamicImports: false,
+            manualChunks: {
+              'react-vendor': ['react', 'react-dom', 'zustand'],
+              codemirror: [
+                '@codemirror/autocomplete',
+                '@codemirror/commands',
+                '@codemirror/lang-css',
+                '@codemirror/lang-html',
+                '@codemirror/lang-javascript',
+                '@codemirror/lang-python',
+                '@codemirror/lang-sql',
+                '@codemirror/language',
+                '@codemirror/search',
+                '@codemirror/state',
+                '@codemirror/view',
+                '@lezer/highlight',
+              ],
+              icons: ['lucide-react'],
+            },
+          }
+        : {
+            format: 'iife',
+            inlineDynamicImports: true,
+            entryFileNames: 'assets/app-[hash].js',
+            assetFileNames: 'assets/app-[hash][extname]',
+          },
     },
   },
 });

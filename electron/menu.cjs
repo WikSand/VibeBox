@@ -1,12 +1,13 @@
 const { Menu, shell } = require('electron');
 const { USER_DATA } = require('./storage.cjs');
+const { IPC_CHANNELS } = require('../shared/ipcChannels.cjs');
 
 function createAppMenu(getMainWindow) {
   const isMac = process.platform === 'darwin';
   const sendNav = (action) => {
     const win = getMainWindow();
     if (win && !win.isDestroyed()) {
-      win.webContents.send('desktop-action', action);
+      win.webContents.send(IPC_CHANNELS.DESKTOP_ACTION_EVENT, action);
     }
   };
 
