@@ -98,6 +98,7 @@ export default function AiTutorPanel({
   const [attachContext, setAttachContext] = useState(aiSettings.includeContext !== false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const sendRef = useRef<((textOverride?: string) => Promise<void>) | null>(null);
+  const chatSeqRef = useRef(0);
 
   useEffect(() => {
     if (listRef.current) {
@@ -117,6 +118,7 @@ export default function AiTutorPanel({
     const text = String(textOverride ?? input).trim();
     if (!text || loading) return;
 
+    const seq = chatSeqRef.current;
     const userMsg: ChatMsg = { id: `u-${Date.now()}`, role: 'user', content: text };
     const nextHistory = [...messages, userMsg];
     setMessages(nextHistory);
@@ -151,6 +153,7 @@ export default function AiTutorPanel({
           messages: apiMessages,
           systemInstruction,
         });
+        if (seq !== chatSeqRef.current) return;
 
         setMessages((prev) => [
           ...prev,
@@ -164,6 +167,7 @@ export default function AiTutorPanel({
         ]);
       } else {
         await new Promise((r) => setTimeout(r, 220));
+        if (seq !== chatSeqRef.current) return;
         const reply = runOfflineMentor(text, context);
         setMessages((prev) => [
           ...prev,
@@ -177,6 +181,7 @@ export default function AiTutorPanel({
         ]);
       }
     } catch (err) {
+      if (seq !== chatSeqRef.current) return;
       const msg = err instanceof Error ? err.message : 'Неизвестная ошибка';
       setMessages((prev) => [
         ...prev,
@@ -194,6 +199,8 @@ export default function AiTutorPanel({
   sendRef.current = sendMessage;
 
   const handleClear = () => {
+    chatSeqRef.current += 1;
+    setLoading(false);
     setMessages([
       {
         id: 'welcome',

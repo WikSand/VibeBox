@@ -9,13 +9,14 @@ import {
   deleteLemmaById,
   exportLemmasToTsv,
   getAllLemmasFast,
+  hasLocalBundledPack,
   parseLemmaFileText,
   tryFetchLocalBundledPack,
   type NormalizedLemma,
 } from '@/services/lemmaDb';
 import { ENGLISH_STARTER_LEMMAS } from '@/content/englishStarterLemmas';
 import { isSrsDue, isSrsMastered } from '@/services/srs';
-import { speakText } from '@/services/tts';
+import { speakText, stopSpeech } from '@/services/tts';
 import { platform } from '@/platform';
 import type { SrsEntry } from '@/types';
 import DictionaryBrowseTab from './DictionaryBrowseTab';
@@ -30,6 +31,7 @@ interface DictionaryViewProps {
   onReviewLemma?: (lemmaId: string, quality: number) => void;
   onAddToSrs?: (w: NormalizedLemma) => void;
   onAddBatchToSrs?: (list: NormalizedLemma[]) => void;
+  onRemoveLemmaSrs?: (lemmaId: string) => void;
   onLemmasChanged?: () => void;
 }
 
@@ -38,6 +40,7 @@ export default function DictionaryView({
   onReviewLemma,
   onAddToSrs,
   onAddBatchToSrs,
+  onRemoveLemmaSrs,
   onLemmasChanged,
 }: DictionaryViewProps) {
   const [tab, setTab] = useState<'browse' | 'srs' | 'import'>('browse');
@@ -54,6 +57,7 @@ export default function DictionaryView({
 
   const [srsFlipped, setSrsFlipped] = useState(false);
   const [hasBundled42k, setHasBundled42k] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   const [importBusy, setImportBusy] = useState(false);
   const [importProgress, setImportProgress] = useState<{
@@ -83,13 +87,19 @@ export default function DictionaryView({
   );
 
   useEffect(() => {
-    reloadLemmas(false);
-    tryFetchLocalBundledPack()
-      .then((txt) => setHasBundled42k(Boolean(txt)))
-      .catch(() => {});
+    reloadLemmas(false).then(() => {
+      hasLocalBundledPack()
+        .then((ok) => setHasBundled42k(ok))
+        .catch(() => {});
+    });
+    const timer = setInterval(() => setNowTick(Date.now()), 60000);
+    return () => {
+      clearInterval(timer);
+      stopSpeech();
+    };
   }, [reloadLemmas]);
 
-  const now = Date.now();
+  const now = nowTick;
   const srsCounts = useMemo(() => {
     let due = 0;
     let mastered = 0;
@@ -267,6 +277,7 @@ export default function DictionaryView({
     if (!activeSrsCard) return;
     onReviewLemma?.(activeSrsCard.id, quality);
     setSrsFlipped(false);
+    setNowTick(Date.now());
   };
 
   const goalPct = Math.min(100, Math.round((lemmas.length / LEMMA_TARGET_GOAL) * 1000) / 10);
@@ -288,6 +299,7 @@ export default function DictionaryView({
           onClick={() => {
             setTab('srs');
             setSrsFlipped(false);
+            setNowTick(Date.now());
           }}
         >
           <Layers size={14} />
@@ -404,6 +416,7 @@ export default function DictionaryView({
               onAddBatchToSrs={onAddBatchToSrs}
               onDeleteLemma={async (id) => {
                 await deleteLemmaById(id);
+                onRemoveLemmaSrs?.(id);
                 await reloadLemmas(true);
               }}
             />

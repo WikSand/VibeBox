@@ -81,18 +81,28 @@ export interface QuizQuestion {
 export interface LessonCard {
   id: string;
   title?: string;
+  tag?: string;
   front?: string;
   back?: string;
   code?: string;
   hint?: string;
+  options?: string[];
+  correctIdx?: number;
+  explain?: string;
   [key: string]: unknown;
 }
 
 export interface TheoryBlock {
   type?: string;
+  heading?: string;
   title?: string;
   text?: string;
-  code?: string;
+  paragraphs?: string[];
+  bullets?: Array<string | Record<string, unknown>>;
+  concepts?: Array<Record<string, unknown>>;
+  code?: string | { title?: string; lang?: string; content: string };
+  table?: { headers?: string[]; rows?: unknown[][] };
+  callout?: { type?: string; title?: string; text?: string };
   lang?: string;
   items?: unknown[];
   headers?: string[];
@@ -216,18 +226,21 @@ export interface CodeDrill {
 }
 
 export interface SelectorLevel {
-  id: string;
+  id: string | number;
   num?: number;
-  title: string;
+  title?: string;
+  goal?: string;
   hint?: string;
   html: string;
   targetSelector: string;
+  answer?: string;
   explanation?: string;
 }
 
 export interface Flashcard {
   id: string;
   category?: string;
+  tag?: string;
   front: string;
   back: string;
   code?: string;

@@ -40,11 +40,15 @@ export default function GeminiTab({
   onSaveAi,
   onClose,
 }: GeminiTabProps) {
+  const initialModel = aiSettings.model || 'gemini-3.8-flash';
+  const isInitialPreset = PRESET_GEMINI_MODELS.some((m) => m.id === initialModel);
   const [cloudEnabled, setCloudEnabled] = useState(Boolean(aiSettings.cloudEnabled));
   const [apiKey, setApiKey] = useState(aiSettings.apiKey || '');
   const [clearApiKey, setClearApiKey] = useState(false);
-  const [model, setModel] = useState(aiSettings.model || 'gemini-3.8-flash');
-  const [customModel, setCustomModel] = useState('');
+  const [model, setModel] = useState(
+    isInitialPreset ? initialModel : PRESET_GEMINI_MODELS[0]?.id || 'gemini-3.8-flash'
+  );
+  const [customModel, setCustomModel] = useState(isInitialPreset ? '' : initialModel);
   const [baseUrl, setBaseUrl] = useState(
     aiSettings.baseUrl || 'https://generativelanguage.googleapis.com'
   );
@@ -173,6 +177,9 @@ export default function GeminiTab({
     fetchedModels.length > 0
       ? fetchedModels.map((m) => ({ id: m.id, label: m.displayName || m.id, badge: 'API' }))
       : PRESET_GEMINI_MODELS;
+  const selectModelValue = allModelOptions.some((m) => m.id === model)
+    ? model
+    : allModelOptions[0]?.id || 'gemini-3.8-flash';
 
   return (
     <form onSubmit={handleSaveGemini} className="stack-15">
@@ -304,7 +311,7 @@ export default function GeminiTab({
             </div>
             <select
               id="gemini-model"
-              value={model}
+              value={selectModelValue}
               onChange={(e) => {
                 setModel(e.target.value);
                 setCustomModel('');

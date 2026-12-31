@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Code2,
   Columns,
@@ -21,6 +21,7 @@ import type { PlaygroundDraft } from '@/stores';
 
 interface PlaygroundViewProps {
   theme: ThemeMode;
+  isCompact?: boolean;
   editorPrefs?: Partial<EditorPreferences>;
   initialDraft: PlaygroundDraft | null;
   savedProjects: SavedPlaygroundProject[];
@@ -34,6 +35,7 @@ interface PlaygroundViewProps {
 
 export default function PlaygroundView({
   theme,
+  isCompact = false,
   editorPrefs = {},
   initialDraft,
   savedProjects,
@@ -51,6 +53,15 @@ export default function PlaygroundView({
   const [splitMode, setSplitMode] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
   const [toast, setToast] = useState('');
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const docVersion = initialDraft?.stamp || 0;
+
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    },
+    []
+  );
 
   useEffect(() => {
     if (initialDraft?.stamp) {
@@ -79,7 +90,8 @@ export default function PlaygroundView({
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 2000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(''), 2000);
   };
 
   const handleSave = () => {
@@ -112,6 +124,7 @@ export default function PlaygroundView({
           </div>
           <div className="editor-body">
             <CodeEditor
+              docKey={`pg:${docVersion}:${activeTab}`}
               value={activeTab === 'html' ? html : css}
               onChange={activeTab === 'html' ? setHtml : setCss}
               language={activeTab}
@@ -308,7 +321,12 @@ export default function PlaygroundView({
           </aside>
         )}
 
-        <WorkspaceCanvas storageKey="playground" panes={panes} defaultLayout="split" />
+        <WorkspaceCanvas
+          storageKey="playground"
+          panes={panes}
+          defaultLayout="split"
+          isCompact={isCompact}
+        />
       </div>
     </div>
   );

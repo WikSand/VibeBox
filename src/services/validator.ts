@@ -37,7 +37,7 @@ function buildSandboxedTestDoc({
   const offlineCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src ${scriptSrc}; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none';" />`;
 
   const safeCss = escapeStyleClose(css);
-  const styleTag = `${offlineCsp}<style>${safeCss}</style>`;
+  const styleTag = `<style>${safeCss}</style>`;
 
   const consoleHook = `<script>(function(){
   try {
@@ -110,7 +110,8 @@ function buildSandboxedTestDoc({
   function getRegex(check) {
     if (typeof check.pattern === 'string' && check.pattern.length > 0) {
       try {
-        return new RegExp(check.pattern, check.flags || 'i');
+        var fl = check.flags !== undefined ? String(check.flags) : 'i';
+        return new RegExp(check.pattern, fl);
       } catch (e) {
         return null;
       }
@@ -184,7 +185,9 @@ function buildSandboxedTestDoc({
             var cs = win.getComputedStyle(el);
             var actual = cs.getPropertyValue(check.prop).trim();
             if (check.color) return actual === normalizeColor(doc, check.color);
-            if (check.notValue) return actual !== check.notValue && actual !== '';
+            if (check.notValue !== undefined && check.notValue !== '') {
+              return actual !== String(check.notValue) && actual !== '';
+            }
             if (check.notDefault) {
               var defs = Array.isArray(check.notDefault) ? check.notDefault : [check.notDefault];
               return defs.indexOf(actual) === -1 && actual !== '';
@@ -194,10 +197,12 @@ function buildSandboxedTestDoc({
               return check.oneOf.map(function(v){ return String(v).toLowerCase(); }).indexOf(actual.toLowerCase()) !== -1;
             }
             if (check.includes !== undefined) return actual.toLowerCase().indexOf(String(check.includes).toLowerCase()) !== -1;
-            if (check.minPx !== undefined) return parseFloat(actual) >= check.minPx;
-            if (check.maxPx !== undefined) {
+            if (check.minPx !== undefined || check.maxPx !== undefined) {
               var num = parseFloat(actual);
-              return !isNaN(num) && num <= check.maxPx && num > 0;
+              if (isNaN(num)) return false;
+              if (check.minPx !== undefined && num < check.minPx) return false;
+              if (check.maxPx !== undefined && (num > check.maxPx || num <= 0)) return false;
+              return true;
             }
             if (rxP) return rxP.test(actual);
             return Boolean(actual);
@@ -251,22 +256,31 @@ function buildSandboxedTestDoc({
 
   if (isFull) {
     let out = html;
+    if (/<head[^>]*>/i.test(out)) {
+      out = out.replace(/<head([^>]*)>/i, (_m, attrs) => `<head${attrs}>${offlineCsp}`);
+    }
     if (/<\/head>/i.test(out)) {
-      out = out.replace(/<\/head>/i, `${styleTag}${consoleHook}</head>`);
+      const headInject = /<head[^>]*>/i.test(out)
+        ? `${styleTag}${consoleHook}`
+        : `${offlineCsp}${styleTag}${consoleHook}`;
+      out = out.replace(/<\/head>/i, () => `${headInject}</head>`);
     } else if (/<body[\s>]/i.test(out)) {
-      out = out.replace(/<body([\s>])/i, `<head>${styleTag}${consoleHook}</head><body$1`);
+      out = out.replace(
+        /<body([\s>])/i,
+        (_m, bTail) => `<head>${offlineCsp}${styleTag}${consoleHook}</head><body${bTail}`
+      );
     } else {
-      out = `${styleTag}${consoleHook}\n${out}`;
+      out = `${offlineCsp}${styleTag}${consoleHook}\n${out}`;
     }
     if (/<\/body>/i.test(out)) {
-      out = out.replace(/<\/body>/i, `${tail}</body>`);
+      out = out.replace(/<\/body>/i, () => `${tail}</body>`);
     } else {
       out = `${out}\n${tail}`;
     }
     return out;
   }
 
-  return `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">${styleTag}${consoleHook}</head><body>${html || ''}${tail}</body></html>`;
+  return `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">${offlineCsp}${styleTag}${consoleHook}</head><body>${html || ''}${tail}</body></html>`;
 }
 
 function evalRegexOnlyRule(

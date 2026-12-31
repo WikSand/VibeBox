@@ -221,6 +221,7 @@
 }
 .btn-secondary:hover:not(:disabled) { background: var(--bg-hover); }
 .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-secondary.sm { padding: 5px 11px; font-size: 12px; border-radius: 6px; }
 
 .btn-ghost {
   padding: 8px 12px;
@@ -247,6 +248,11 @@
   white-space: nowrap;
 }
 .btn-ghost-xs:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.btn-ghost-xs.active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 .btn-ghost-xs:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .btn-danger-xs {

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { ENGLISH_DIALOGUE_SCENARIOS } from '@/content/courses/englishCore';
 import { callGeminiCloud, isCloudAiEnabled } from '@/services/ai';
-import { speakText } from '@/services/tts';
+import { speakText, stopSpeech } from '@/services/tts';
 import { MarkdownBlock } from '@/shared/RichText';
 import type { AiSettings, ServerHealth } from '@/types';
 
@@ -56,11 +56,21 @@ export default function AiDialogueView({
   const [translations, setTranslations] = useState<Record<string, string>>({});
   const [reviews, setReviews] = useState<Record<string, string>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const sessionSeqRef = useRef(0);
 
   const isCloud = isCloudAiEnabled(aiSettings, serverHealth);
   const scenario = SCENARIOS.find((s) => s.id === scenarioId) || SCENARIOS[0];
 
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
+
   const resetDialogue = (sc: DialogueScenario) => {
+    sessionSeqRef.current += 1;
+    stopSpeech();
+    setLoading(false);
     setMessages([
       {
         id: `init-${Date.now()}`,
@@ -90,6 +100,7 @@ export default function AiDialogueView({
     const text = String(overrideText ?? input).trim();
     if (!text || loading) return;
 
+    const seq = sessionSeqRef.current;
     const userMsg: DialogueMessage = { id: `u-${Date.now()}`, role: 'user', content: text };
     const history = [...messages, userMsg];
     setMessages(history);
@@ -115,6 +126,7 @@ Rules:
           messages: apiMessages,
           systemInstruction,
         });
+        if (seq !== sessionSeqRef.current) return;
         const replyText = (res.text || '').trim() || "That's interesting! Could you tell me more?";
         setMessages((prev) => [
           ...prev,
@@ -122,6 +134,7 @@ Rules:
         ]);
       } else {
         await new Promise((r) => setTimeout(r, 240));
+        if (seq !== sessionSeqRef.current) return;
         const steps = scenario.offlineSteps || [];
         const step = steps[offlineStep];
         if (step) {
@@ -149,6 +162,7 @@ Rules:
         }
       }
     } catch (err) {
+      if (seq !== sessionSeqRef.current) return;
       const msg = err instanceof Error ? err.message : 'Неизвестная ошибка';
       setMessages((prev) => [
         ...prev,
@@ -160,12 +174,14 @@ Rules:
         },
       ]);
     } finally {
-      setLoading(false);
+      if (seq === sessionSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   const handleTranslateMsg = async (msg: DialogueMessage) => {
-    if (translations[msg.id]) {
+    if (translations[msg.id] && !translations[msg.id].startsWith('Ошибка:')) {
       setTranslations((prev) => {
         const copy = { ...prev };
         delete copy[msg.id];
@@ -184,6 +200,7 @@ Rules:
       }));
       return;
     }
+    const seq = sessionSeqRef.current;
     setTranslations((prev) => ({ ...prev, [msg.id]: 'Перевожу…' }));
     try {
       const res = await callGeminiCloud({
@@ -192,15 +209,17 @@ Rules:
           'Переведи короткую английскую фразу на естественный русский язык. Верни только перевод.',
         messages: [{ role: 'user', content: msg.content }],
       });
+      if (seq !== sessionSeqRef.current) return;
       setTranslations((prev) => ({ ...prev, [msg.id]: (res.text || '').trim() }));
     } catch (err) {
+      if (seq !== sessionSeqRef.current) return;
       const errMsg = err instanceof Error ? err.message : 'Ошибка';
       setTranslations((prev) => ({ ...prev, [msg.id]: `Ошибка: ${errMsg}` }));
     }
   };
 
   const handleReviewUserMsg = async (msg: DialogueMessage) => {
-    if (reviews[msg.id]) return;
+    if (reviews[msg.id] && !reviews[msg.id].startsWith('Ошибка:')) return;
     if (!isCloud) {
       const words = msg.content.trim().split(/\s+/);
       const tips: string[] = [];
@@ -225,6 +244,7 @@ Rules:
       }));
       return;
     }
+    const seq = sessionSeqRef.current;
     setReviews((prev) => ({ ...prev, [msg.id]: 'Анализирую грамматику…' }));
     try {
       const res = await callGeminiCloud({
@@ -233,8 +253,10 @@ Rules:
           'Ты преподаватель английского. Коротко на русском проверь фразу ученика: 1) если есть ошибки — укажи и дай исправленный вариант, 2) предложи более естественный вариант носителя. Максимум 4 строки Markdown.',
         messages: [{ role: 'user', content: msg.content }],
       });
+      if (seq !== sessionSeqRef.current) return;
       setReviews((prev) => ({ ...prev, [msg.id]: (res.text || '').trim() }));
     } catch (err) {
+      if (seq !== sessionSeqRef.current) return;
       const errMsg = err instanceof Error ? err.message : 'Ошибка';
       setReviews((prev) => ({ ...prev, [msg.id]: `Ошибка: ${errMsg}` }));
     }

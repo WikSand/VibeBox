@@ -76,8 +76,16 @@ function createWindow() {
 
   // Prevent navigation of the main Electron window to any external origin
   mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
-    if (targetUrl.startsWith('file://')) return;
-    if (devUrl && targetUrl.startsWith(devUrl)) return;
+    try {
+      const parsedTarget = new URL(targetUrl);
+      if (parsedTarget.protocol === 'file:') return;
+      if (devUrl && !parsedTarget.username && !parsedTarget.password) {
+        const parsedDev = new URL(devUrl);
+        if (parsedTarget.origin === parsedDev.origin) return;
+      }
+    } catch {
+      // block malformed URLs
+    }
     event.preventDefault();
   });
 

@@ -271,6 +271,7 @@ export default function LearnStudio({
       <div className="editor-body">
         {courseMode === 'code' ? (
           <CodeEditor
+            docKey={`${currentLesson.id}:code`}
             value={code}
             onChange={setCode}
             language={activeCourse.codeLang || 'plain'}
@@ -280,6 +281,7 @@ export default function LearnStudio({
           />
         ) : (
           <CodeEditor
+            docKey={`${currentLesson.id}:${editorTab}`}
             value={editorTab === 'html' ? html : editorTab === 'css' ? css : js}
             onChange={
               editorTab === 'html' ? setHtml : editorTab === 'css' ? setCss : setJs

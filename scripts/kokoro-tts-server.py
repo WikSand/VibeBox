@@ -7,8 +7,10 @@ import io
 import json
 import os
 import sys
+import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
 
 HOST = os.environ.get("KOKORO_HOST", "127.0.0.1")
 PORT = int(os.environ.get("KOKORO_PORT", "8880"))
@@ -86,14 +88,17 @@ def load_engine():
 
         log("[Kokoro] Loading PyTorch kokoro KPipeline ...")
         pipes = {"a": KPipeline(lang_code="a")}
+        pipes_lock = threading.Lock()
 
         def synth(text, voice=DEFAULT_VOICE, speed=1.0):
             code = "b" if str(voice).startswith("b") else "a"
-            if code not in pipes:
-                pipes[code] = KPipeline(lang_code=code)
-            chunks = []
-            for _, _, audio in pipes[code](text, voice=voice, speed=float(speed)):
-                chunks.append(audio)
+            with pipes_lock:
+                if code not in pipes:
+                    pipes[code] = KPipeline(lang_code=code)
+                pipe = pipes[code]
+                chunks = []
+                for _, _, audio in pipe(text, voice=voice, speed=float(speed)):
+                    chunks.append(audio)
             merged = np.concatenate(chunks) if chunks else np.zeros(1, dtype=np.float32)
             buf = io.BytesIO()
             sf.write(buf, merged, 24000, format="WAV")
@@ -111,7 +116,15 @@ ENGINE_NAME, VOICES, SYNTH_FN = load_engine()
 
 class KokoroHandler(BaseHTTPRequestHandler):
     def _cors(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin", "")
+        if origin:
+            try:
+                parsed = urlparse(origin)
+                if parsed.scheme in ("http", "https") and parsed.hostname in ("127.0.0.1", "localhost", "::1", "[::1]"):
+                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Vary", "Origin")
+            except Exception:
+                pass
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
@@ -158,6 +171,8 @@ class KokoroHandler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 65536:
+                raise ValueError(f"Invalid Content-Length: {length}")
             body = json.loads(self.rfile.read(length).decode("utf-8"))
             text = str(body.get("input") or body.get("text") or "").strip()
             voice = str(body.get("voice") or DEFAULT_VOICE).strip()

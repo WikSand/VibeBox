@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -43,6 +43,11 @@ export default function CourseSidebar({
   const [query, setQuery] = useState('');
   const [trackFilter, setTrackFilter] = useState('ALL');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setQuery('');
+    setTrackFilter('ALL');
+  }, [course?.id]);
 
   const completedSet = useMemo(() => new Set(completedLessons), [completedLessons]);
 

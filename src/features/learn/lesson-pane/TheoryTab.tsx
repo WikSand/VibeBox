@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Accessibility,
   AlertTriangle,
@@ -58,11 +58,20 @@ function ConceptDossierCard({
 }) {
   const [copiedSyntax, setCopiedSyntax] = useState(false);
   const [copiedUsage, setCopiedUsage] = useState(false);
+  const timersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  useEffect(
+    () => () => {
+      timersRef.current.forEach(clearTimeout);
+    },
+    []
+  );
 
   const copyText = (txt: string, setFlag: (v: boolean) => void) => {
     navigator.clipboard?.writeText(txt).catch(() => {});
     setFlag(true);
-    setTimeout(() => setFlag(false), 1400);
+    const t = setTimeout(() => setFlag(false), 1400);
+    timersRef.current.push(t);
   };
 
   const tagKey = String(concept.tag || '').toLowerCase();
@@ -189,11 +198,20 @@ function SnippetCard({
   onTrySnippet?: (html: string, css: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    []
+  );
 
   const handleCopy = () => {
     navigator.clipboard?.writeText(code.snippet).catch(() => {});
     setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setCopied(false), 1500);
   };
 
   return (
@@ -282,7 +300,7 @@ export default function TheoryTab({
         <div className="theory-md-body">
           <MarkdownBlock
             text={lesson.theoryMd}
-            onInsertCode={courseMode !== 'theory' ? onInsertCode : undefined}
+            onInsertCode={!lesson.theoryOnly && courseMode !== 'theory' ? onInsertCode : undefined}
           />
         </div>
       )}

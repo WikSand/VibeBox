@@ -45,6 +45,17 @@ export default function VoiceTab({
   const endpoint = ui.ttsEndpoint || 'http://127.0.0.1:8880/v1/audio/speech';
   const speed = Number(ui.ttsSpeed) || 1.0;
 
+  const [voiceDraft, setVoiceDraft] = useState(voice);
+  const [endpointDraft, setEndpointDraft] = useState(endpoint);
+
+  useEffect(() => {
+    setVoiceDraft(voice);
+  }, [voice]);
+
+  useEffect(() => {
+    setEndpointDraft(endpoint);
+  }, [endpoint]);
+
   const isPresetVoice = KOKORO_VOICES.some((v) => v.id === voice);
 
   useEffect(() => {
@@ -283,8 +294,17 @@ export default function VoiceTab({
               <input
                 id="kokoro-voice-id"
                 type="text"
-                value={voice}
-                onChange={(e) => onChangeUi({ ttsVoice: e.target.value.trim() || 'am_adam' })}
+                value={voiceDraft}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setVoiceDraft(val);
+                  if (val.trim()) onChangeUi({ ttsVoice: val.trim() });
+                }}
+                onBlur={() => {
+                  const clean = voiceDraft.trim() || 'am_adam';
+                  setVoiceDraft(clean);
+                  onChangeUi({ ttsVoice: clean });
+                }}
                 placeholder="am_adam"
                 spellCheck={false}
               />
@@ -296,8 +316,18 @@ export default function VoiceTab({
             <input
               id="kokoro-endpoint"
               type="url"
-              value={endpoint}
-              onChange={(e) => onChangeUi({ ttsEndpoint: e.target.value.trim() })}
+              value={endpointDraft}
+              onChange={(e) => {
+                const val = e.target.value;
+                setEndpointDraft(val);
+                if (val.trim()) onChangeUi({ ttsEndpoint: val.trim() });
+              }}
+              onBlur={() => {
+                const clean =
+                  endpointDraft.trim() || 'http://127.0.0.1:8880/v1/audio/speech';
+                setEndpointDraft(clean);
+                onChangeUi({ ttsEndpoint: clean });
+              }}
               placeholder="http://127.0.0.1:8880/v1/audio/speech"
               spellCheck={false}
             />

@@ -1,3 +1,5 @@
+import { escapeScriptClose, escapeStyleClose } from '@/domain/validatorRules';
+
 export interface PreviewBuildOptions {
   showOutlines?: boolean;
   baseStyle?: boolean;
@@ -151,7 +153,7 @@ document.addEventListener('submit', function(e) {
 </script>`
     : '';
 
-  const safeJs = (js || '').replace(/<\/script>/gi, '<\\/script>');
+  const safeJs = escapeScriptClose(js || '');
   const userJsBlock = safeJs.trim()
     ? `<script>
 try {
@@ -164,7 +166,7 @@ ${safeJs}
 
   const styleBlock = `<style data-markuplab="base">${subtleBase}</style>
 <style data-markuplab="user">
-${(css || '').replace(/<\/style>/gi, '<\\/style>')}
+${escapeStyleClose(css || '')}
 </style>
 ${helperCss ? `<style data-markuplab="inspector">${helperCss}</style>` : ''}`;
 
@@ -173,17 +175,20 @@ ${helperCss ? `<style data-markuplab="inspector">${helperCss}</style>` : ''}`;
   if (isFullDoc) {
     let out = html;
     if (cspMeta && /<head[^>]*>/i.test(out)) {
-      out = out.replace(/<head([^>]*)>/i, `<head$1>\n${cspMeta}`);
+      out = out.replace(/<head([^>]*)>/i, (_m, attrs) => `<head${attrs}>\n${cspMeta}`);
     }
     if (/<\/head>/i.test(out)) {
-      out = out.replace(/<\/head>/i, `${styleBlock}\n${consoleBridge}\n</head>`);
+      out = out.replace(/<\/head>/i, () => `${styleBlock}\n${consoleBridge}\n</head>`);
     } else if (/<body[\s>]/i.test(out)) {
-      out = out.replace(/<body([\s>])/i, `<head>${cspMeta}${styleBlock}${consoleBridge}</head>\n<body$1`);
+      out = out.replace(
+        /<body([\s>])/i,
+        (_m, tail) => `<head>${cspMeta}${styleBlock}${consoleBridge}</head>\n<body${tail}`
+      );
     } else {
       out = `${cspMeta}\n${styleBlock}\n${consoleBridge}\n${out}`;
     }
     if (/<\/body>/i.test(out)) {
-      out = out.replace(/<\/body>/i, `${footerScripts}\n</body>`);
+      out = out.replace(/<\/body>/i, () => `${footerScripts}\n</body>`);
     } else {
       out = `${out}\n${footerScripts}`;
     }
@@ -223,16 +228,17 @@ export function buildExportHtml(
 ): string {
   const trimmed = (html || '').trim();
   const isFullDoc = /^<!doctype\s+html/i.test(trimmed) || /^<html[\s>]/i.test(trimmed);
-  const safeJs = (js || '').replace(/<\/script>/gi, '<\\/script>');
+  const safeCss = escapeStyleClose(css || '');
+  const safeJs = escapeScriptClose(js || '');
   const scriptTag = safeJs.trim() ? `  <script>\n${safeJs}\n  </script>\n` : '';
 
   if (isFullDoc) {
     let out = trimmed;
-    if (css && css.trim() && /<\/head>/i.test(out)) {
-      out = out.replace(/<\/head>/i, `  <style>\n${css}\n  </style>\n</head>`);
+    if (safeCss.trim() && /<\/head>/i.test(out)) {
+      out = out.replace(/<\/head>/i, () => `  <style>\n${safeCss}\n  </style>\n</head>`);
     }
     if (scriptTag && /<\/body>/i.test(out)) {
-      out = out.replace(/<\/body>/i, `${scriptTag}</body>`);
+      out = out.replace(/<\/body>/i, () => `${scriptTag}</body>`);
     }
     return out;
   }
@@ -243,7 +249,7 @@ export function buildExportHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtmlTitle(title || 'MarkupLab Project')}</title>
   <style>
-${(css || '').replace(/<\/style>/gi, '<\\/style>')}
+${safeCss}
   </style>
 </head>
 <body>

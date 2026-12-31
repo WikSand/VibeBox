@@ -48,7 +48,9 @@ export function computeStreakFromDates(
   if (!Array.isArray(activeDates) || activeDates.length === 0) return 0;
   const unique = Array.from(
     new Set(activeDates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d))))
-  ).sort();
+  )
+    .filter((d) => String(d) <= todayStr)
+    .sort();
   if (unique.length === 0) return 0;
 
   const today = parseLocalDate(todayStr);
@@ -125,9 +127,13 @@ export function computeProgressStats(
     new Set((progress.completedDrills || []).filter((id) => drillMap.has(id)))
   );
 
-  const selectorIdSet = new Set(catalog.selectors.map((s) => s.id));
+  const selectorIdSet = new Set(catalog.selectors.map((s) => String(s.id)));
   const completedSelectorIds = Array.from(
-    new Set((progress.completedSelectors || []).filter((id) => selectorIdSet.has(id)))
+    new Set(
+      (progress.completedSelectors || [])
+        .map((id) => String(id))
+        .filter((id) => selectorIdSet.has(id))
+    )
   );
 
   const flashcardIdSet = new Set(catalog.flashcards.map((f) => f.id));
@@ -160,7 +166,7 @@ export function computeProgressStats(
   const lemmasXp = lemmasMastered * LEMMA_MASTERED_XP;
   const totalXp = lessonsXp + drillsXp + selectorsXp + flashcardsXp + quizzesXp + lemmasXp;
 
-  const streakDays = computeStreakFromDates(progress.activeDates || []);
+  const streakDays = computeStreakFromDates(progress.activeDates || [], getLocalDateStr(new Date(now)));
 
   return {
     activeCourse,
@@ -209,7 +215,8 @@ export interface LevelInfo {
   pct: number;
 }
 
-export function getLevelInfo(xp: number = 0): LevelInfo {
+export function getLevelInfo(rawXp: number = 0): LevelInfo {
+  const xp = Number.isFinite(rawXp) && rawXp > 0 ? rawXp : 0;
   const levels = [
     { level: 1, name: 'Новичок', min: 0 },
     { level: 2, name: 'Практикант', min: 250 },
@@ -228,7 +235,7 @@ export function getLevelInfo(xp: number = 0): LevelInfo {
     }
   }
   const pct = next
-    ? Math.min(100, Math.round(((xp - current.min) / (next.min - current.min)) * 100))
+    ? Math.max(0, Math.min(100, Math.round(((xp - current.min) / (next.min - current.min)) * 100)))
     : 100;
   return { ...current, next, pct };
 }

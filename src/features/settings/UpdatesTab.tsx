@@ -257,6 +257,7 @@ export default function UpdatesTab({
         sha256,
         version: remoteInfo.latestVersion,
       })) as Record<string, any>;
+      if (res?.canceled) return;
       if (res?.mode === 'installer') {
         setStatus({
           type: 'ok',

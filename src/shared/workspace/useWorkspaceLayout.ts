@@ -32,9 +32,18 @@ export function useWorkspaceLayout({
   const paneSig = panes.map((p) => p.id).join('|');
   const stageRef = useRef<HTMLDivElement | null>(null);
   const subStackRef = useRef<HTMLDivElement | null>(null);
+  const activeDragCleanupRef = useRef<(() => void) | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [snapPreview, setSnapPreview] = useState<SnapPresetKey | null>(null);
+
+  useEffect(() => {
+    return () => {
+      activeDragCleanupRef.current?.();
+      activeDragCleanupRef.current = null;
+      document.body.classList.remove('ws-dragging', 'resizing-col', 'resizing-row');
+    };
+  }, []);
 
   const [ws, setWs] = useState<WorkspaceLayoutState>(() =>
     loadSavedLayout(storageKey, panes, defaultLayout)
@@ -344,6 +353,9 @@ export function useWorkspaceLayout({
       const wrap = e.currentTarget.parentElement;
       if (!wrap) return;
       const rect = wrap.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      activeDragCleanupRef.current?.();
       const isVert = snapItem.side === 'top' || snapItem.side === 'bottom';
       document.body.classList.add(isVert ? 'resizing-row' : 'resizing-col');
 
@@ -363,14 +375,18 @@ export function useWorkspaceLayout({
         }));
       };
 
-      const onUp = () => {
+      const cleanup = () => {
         document.body.classList.remove('resizing-col', 'resizing-row');
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointerup', cleanup);
+        window.removeEventListener('pointercancel', cleanup);
+        if (activeDragCleanupRef.current === cleanup) activeDragCleanupRef.current = null;
       };
 
+      activeDragCleanupRef.current = cleanup;
       window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointerup', cleanup);
+      window.addEventListener('pointercancel', cleanup);
     },
     []
   );
@@ -386,8 +402,10 @@ export function useWorkspaceLayout({
       const startY = e.clientY;
       const cardEl = e.currentTarget.closest('.ws-card');
       const stageRect = stage.getBoundingClientRect();
+      if (stageRect.width <= 0 || stageRect.height <= 0) return;
       const cardRect = cardEl ? cardEl.getBoundingClientRect() : null;
 
+      activeDragCleanupRef.current?.();
       let poppedOut = false;
       let baseRect: FloatRect | null = null;
       let activeSnap: SnapPresetKey | null = null;
@@ -449,18 +467,25 @@ export function useWorkspaceLayout({
         }));
       };
 
-      const onUp = () => {
+      const finish = (applySnap: boolean) => {
         document.body.classList.remove('ws-dragging');
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
-        if (poppedOut && activeSnap) {
+        window.removeEventListener('pointercancel', onCancel);
+        if (activeDragCleanupRef.current === onCancel) activeDragCleanupRef.current = null;
+        if (applySnap && poppedOut && activeSnap) {
           snapFloat(id, activeSnap);
         }
         setSnapPreview(null);
       };
 
+      const onUp = () => finish(true);
+      const onCancel = () => finish(false);
+
+      activeDragCleanupRef.current = onCancel;
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
     },
     [snapFloat]
   );
@@ -469,9 +494,15 @@ export function useWorkspaceLayout({
     (kind: 'main' | 'sub' | 'col' | 'row', index = 0) =>
       (e: React.PointerEvent<HTMLDivElement>) => {
         e.preventDefault();
-        const host = kind === 'sub' ? subStackRef.current : stageRef.current;
+        const host =
+          kind === 'sub'
+            ? subStackRef.current
+            : e.currentTarget.parentElement || stageRef.current;
         if (!host) return;
         const rect = host.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        activeDragCleanupRef.current?.();
         const isRow = kind === 'sub' || kind === 'row';
         document.body.classList.add(isRow ? 'resizing-row' : 'resizing-col');
 
@@ -488,17 +519,23 @@ export function useWorkspaceLayout({
             const pct = clamp(((ev.clientY - rect.top) / rect.height) * 100, 20, 80);
             setWs((prev) => ({ ...prev, splitSub: pct }));
           } else if (kind === 'col') {
-            const dxPct = ((ev.clientX - startX) / rect.width) * 100;
+            const totalColsSum = startCols.reduce((a, b) => a + (Number(b) || 0), 0) || 100;
+            const scale = totalColsSum / 100;
+            const dxPct = ((ev.clientX - startX) / rect.width) * 100 * scale;
             const totalPair = (startCols[index] || 50) + (startCols[index + 1] || 50);
-            const nextA = clamp((startCols[index] || 50) + dxPct, 18, totalPair - 18);
+            const minSide = Math.min(18, totalPair / 2);
+            const nextA = clamp((startCols[index] || 50) + dxPct, minSide, totalPair - minSide);
             const nextSizes = [...startCols];
             nextSizes[index] = nextA;
             nextSizes[index + 1] = totalPair - nextA;
             setWs((prev) => ({ ...prev, colSizes: nextSizes }));
           } else if (kind === 'row') {
-            const dyPct = ((ev.clientY - startY) / rect.height) * 100;
+            const totalRowsSum = startRows.reduce((a, b) => a + (Number(b) || 0), 0) || 100;
+            const scale = totalRowsSum / 100;
+            const dyPct = ((ev.clientY - startY) / rect.height) * 100 * scale;
             const totalPair = (startRows[index] || 50) + (startRows[index + 1] || 50);
-            const nextA = clamp((startRows[index] || 50) + dyPct, 18, totalPair - 18);
+            const minSide = Math.min(18, totalPair / 2);
+            const nextA = clamp((startRows[index] || 50) + dyPct, minSide, totalPair - minSide);
             const nextSizes = [...startRows];
             nextSizes[index] = nextA;
             nextSizes[index + 1] = totalPair - nextA;
@@ -506,14 +543,18 @@ export function useWorkspaceLayout({
           }
         };
 
-        const onUp = () => {
+        const cleanup = () => {
           document.body.classList.remove('resizing-col', 'resizing-row');
           window.removeEventListener('pointermove', onMove);
-          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointerup', cleanup);
+          window.removeEventListener('pointercancel', cleanup);
+          if (activeDragCleanupRef.current === cleanup) activeDragCleanupRef.current = null;
         };
 
+        activeDragCleanupRef.current = cleanup;
         window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointerup', cleanup);
+        window.addEventListener('pointercancel', cleanup);
       },
     [ws.colSizes, ws.rowSizes]
   );
@@ -528,6 +569,9 @@ export function useWorkspaceLayout({
       const stage = stageRef.current;
       if (!stage) return;
       const stageRect = stage.getBoundingClientRect();
+      if (stageRect.width <= 0 || stageRect.height <= 0) return;
+
+      activeDragCleanupRef.current?.();
       const startRect = ws.floats[id] || makeDefaultRect(0, 2);
       const startX = e.clientX;
       const startY = e.clientY;
@@ -607,7 +651,9 @@ export function useWorkspaceLayout({
               coupledRight.forEach((oid) => {
                 maxDelta = Math.min(maxDelta, startOtherRects[oid].w - MIN);
               });
-              const d = clamp(dxPct, MIN - startRect.w, maxDelta);
+              const minD = MIN - startRect.w;
+              const safeMax = Math.max(minD, maxDelta);
+              const d = clamp(dxPct, minD, safeMax);
               w = startRect.w + d;
               coupledRight.forEach((oid) => {
                 const r = startOtherRects[oid];
@@ -619,7 +665,9 @@ export function useWorkspaceLayout({
               coupledBelow.forEach((oid) => {
                 maxDelta = Math.min(maxDelta, startOtherRects[oid].h - MIN);
               });
-              const d = clamp(dyPct, MIN - startRect.h, maxDelta);
+              const minD = MIN - startRect.h;
+              const safeMax = Math.max(minD, maxDelta);
+              const d = clamp(dyPct, minD, safeMax);
               h = startRect.h + d;
               coupledBelow.forEach((oid) => {
                 const r = startOtherRects[oid];
@@ -631,7 +679,9 @@ export function useWorkspaceLayout({
               coupledLeft.forEach((oid) => {
                 minDelta = Math.max(minDelta, MIN - startOtherRects[oid].w);
               });
-              const d = clamp(dxPct, minDelta, startRect.w - MIN);
+              const maxD = startRect.w - MIN;
+              const safeMin = Math.min(minDelta, maxD);
+              const d = clamp(dxPct, safeMin, maxD);
               x = startRect.x + d;
               w = startRect.w - d;
               coupledLeft.forEach((oid) => {
@@ -644,7 +694,9 @@ export function useWorkspaceLayout({
               coupledAbove.forEach((oid) => {
                 minDelta = Math.max(minDelta, MIN - startOtherRects[oid].h);
               });
-              const d = clamp(dyPct, minDelta, startRect.h - MIN);
+              const maxD = startRect.h - MIN;
+              const safeMin = Math.min(minDelta, maxD);
+              const d = clamp(dyPct, safeMin, maxD);
               y = startRect.y + d;
               h = startRect.h - d;
               coupledAbove.forEach((oid) => {
@@ -659,18 +711,25 @@ export function useWorkspaceLayout({
         });
       };
 
-      const onUp = () => {
+      const finish = (applySnap: boolean) => {
         document.body.classList.remove('ws-dragging', 'resizing-col', 'resizing-row');
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
-        if (activeSnap) {
+        window.removeEventListener('pointercancel', onCancel);
+        if (activeDragCleanupRef.current === onCancel) activeDragCleanupRef.current = null;
+        if (applySnap && activeSnap) {
           snapFloat(id, activeSnap);
           setSnapPreview(null);
         }
       };
 
+      const onUp = () => finish(true);
+      const onCancel = () => finish(false);
+
+      activeDragCleanupRef.current = onCancel;
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
     },
     [ws.floats, ws.mode, floatingIds, bringToFront, snapFloat]
   );

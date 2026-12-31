@@ -57,11 +57,22 @@ export function normalizeLemmaRecord(raw: Record<string, any>, fallbackRank = 1)
     ? levelRaw
     : inferLevelFromRank(rank);
 
+function unicodeHashSuffix(str: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
   const slug = lemma
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-  const id = String(raw?.id || '').trim() || `en-${slug || rank}`;
+  const id =
+    String(raw?.id || '').trim() ||
+    (slug ? `en-${slug}` : `lex-${unicodeHashSuffix(lemma.toLowerCase())}-${rank}`);
 
   return {
     id,
@@ -128,15 +139,22 @@ export async function ensureLemmasSeeded(seedList: Array<Record<string, any>> = 
   return new Promise<{ ok: boolean }>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
-    seedList.forEach((item, idx) => {
-      const rec = normalizeLemmaRecord({ ...item, source: 'core' }, idx + 1);
-      if (rec) store.put(rec);
-    });
+    const keysReq = store.getAllKeys();
+    keysReq.onsuccess = () => {
+      const existing = new Set((keysReq.result || []).map(String));
+      seedList.forEach((item, idx) => {
+        const rec = normalizeLemmaRecord({ ...item, source: 'core' }, idx + 1);
+        if (rec && !existing.has(rec.id)) {
+          store.put(rec);
+        }
+      });
+    };
     tx.oncomplete = () => {
       invalidateCache();
       resolve({ ok: true });
     };
     tx.onerror = () => reject(tx.error || new Error('Ошибка инициализации базы лемм.'));
+    tx.onabort = () => reject(tx.error || new Error('Транзакция инициализации базы лемм прервана.'));
   });
 }
 
@@ -160,6 +178,7 @@ export async function getAllLemmasFast(forceReload = false): Promise<NormalizedL
       resolve(list);
     };
     req.onerror = () => reject(req.error || new Error('Не удалось прочитать словарь.'));
+    tx.onabort = () => reject(tx.error || new Error('Транзакция чтения словаря прервана.'));
   });
 }
 
@@ -199,6 +218,7 @@ export async function addOrUpdateLemma(raw: Record<string, any>): Promise<Normal
       resolve(rec);
     };
     tx.onerror = () => reject(tx.error || new Error('Не удалось сохранить лемму.'));
+    tx.onabort = () => reject(tx.error || new Error('Транзакция сохранения леммы прервана.'));
   });
 }
 
@@ -216,7 +236,8 @@ export async function deleteLemmaById(id: string): Promise<boolean> {
       invalidateCache();
       resolve(true);
     };
-    tx.onerror = () => reject(tx.error);
+    tx.onerror = () => reject(tx.error || new Error('Не удалось удалить лемму.'));
+    tx.onabort = () => reject(tx.error || new Error('Транзакция удаления леммы прервана.'));
   });
 }
 
@@ -247,27 +268,30 @@ export async function bulkImportLemmas(
   }
 
   const CHUNK = 2000;
-  for (let start = 0; start < normalized.length; start += CHUNK) {
-    const slice = normalized.slice(start, start + CHUNK);
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      for (const rec of slice) {
-        store.put(rec);
-      }
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error('Ошибка пакетного импорта в IndexedDB.'));
-    });
-    const done = Math.min(normalized.length, start + slice.length);
-    onProgress?.({
-      done,
-      total: normalized.length,
-      pct: Math.round((done / normalized.length) * 100),
-    });
-    await nextTick();
+  try {
+    for (let start = 0; start < normalized.length; start += CHUNK) {
+      const slice = normalized.slice(start, start + CHUNK);
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        for (const rec of slice) {
+          store.put(rec);
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('Ошибка пакетного импорта в IndexedDB.'));
+        tx.onabort = () => reject(tx.error || new Error('Транзакция пакетного импорта прервана.'));
+      });
+      const done = Math.min(normalized.length, start + slice.length);
+      onProgress?.({
+        done,
+        total: normalized.length,
+        pct: Math.round((done / normalized.length) * 100),
+      });
+      await nextTick();
+    }
+  } finally {
+    invalidateCache();
   }
-
-  invalidateCache();
   return { imported: normalized.length };
 }
 
@@ -282,7 +306,8 @@ export async function clearImportedLemmas(coreSeed: Array<Record<string, any>> =
     const tx = db.transaction(STORE_NAME, 'readwrite');
     tx.objectStore(STORE_NAME).clear();
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.onerror = () => reject(tx.error || new Error('Ошибка очистки словаря.'));
+    tx.onabort = () => reject(tx.error || new Error('Транзакция очистки словаря прервана.'));
   });
   invalidateCache();
   return ensureLemmasSeeded(coreSeed);
@@ -428,6 +453,33 @@ export function parseLemmaFileText(text = '', filename = ''): Array<Record<strin
   const lines = trimmed.split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith('#'));
   if (lines.length === 0) throw new Error('Не найдено строк для импорта.');
 
+function splitDelimitedLine(line: string, sep: string): string[] {
+  if (sep !== ',' && sep !== ';') {
+    return line.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
+  }
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === sep && !inQuotes) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
   const sample = lines[0];
   let sep = '\t';
   if (sample.includes('\t')) sep = '\t';
@@ -436,7 +488,7 @@ export function parseLemmaFileText(text = '', filename = ''): Array<Record<strin
   else if (sample.includes(' - ')) sep = ' - ';
 
   let startIdx = 0;
-  const firstCols = sample.split(sep).map((c) => c.trim().toLowerCase().replace(/^"|"$/g, ''));
+  const firstCols = splitDelimitedLine(sample, sep).map((c) => c.toLowerCase());
   const hasRankFirst = ['rank', '#', 'freq', 'id'].includes(firstCols[0]);
   if (hasRankFirst || ['lemma', 'word', 'en', 'english', 'слово'].includes(firstCols[0])) {
     startIdx = 1;
@@ -444,7 +496,7 @@ export function parseLemmaFileText(text = '', filename = ''): Array<Record<strin
 
   const items: Array<Record<string, any>> = [];
   for (let i = startIdx; i < lines.length; i++) {
-    const cols = lines[i].split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
+    const cols = splitDelimitedLine(lines[i], sep);
     if (cols.length < 2) continue;
 
     if (hasRankFirst && cols.length >= 3) {
@@ -496,12 +548,25 @@ export async function exportLemmasToTsv(): Promise<string> {
   return [header, ...rows].join('\n');
 }
 
+export async function hasLocalBundledPack(): Promise<boolean> {
+  try {
+    const resp = await fetch('./data/lemmas-en-42k.tsv', { method: 'HEAD' });
+    if (!resp.ok) return false;
+    const ct = (resp.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('text/html')) return false;
+    const len = Number(resp.headers.get('content-length') || 0);
+    return len === 0 || len > 100;
+  } catch {
+    return false;
+  }
+}
+
 export async function tryFetchLocalBundledPack(): Promise<string | null> {
   try {
     const resp = await fetch('./data/lemmas-en-42k.tsv');
     if (!resp.ok) return null;
     const text = await resp.text();
-    if (!text || text.length < 100 || text.trim().startsWith('<!doctype')) return null;
+    if (!text || text.length < 100 || text.trim().toLowerCase().startsWith('<!doctype')) return null;
     return text;
   } catch {
     return null;

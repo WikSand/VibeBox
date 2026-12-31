@@ -9,6 +9,7 @@ import AiGeneratorTab from './AiGeneratorTab';
 
 interface PracticeViewProps {
   theme: ThemeMode;
+  isCompact?: boolean;
   editorPrefs?: Partial<EditorPreferences>;
   aiSettings: AiSettings;
   serverHealth: ServerHealth;
@@ -27,6 +28,7 @@ interface PracticeViewProps {
 
 export default function PracticeView({
   theme,
+  isCompact = false,
   editorPrefs = {},
   aiSettings,
   serverHealth,
@@ -91,6 +93,7 @@ export default function PracticeView({
         {sub === 'drills' && (
           <DrillsTab
             theme={theme}
+            isCompact={isCompact}
             editorPrefs={editorPrefs}
             completedDrills={completedDrills}
             drillCode={drillCode}

@@ -322,6 +322,30 @@ export function reconcileState(
     : [];
   const zOrder = [...rawZ, ...validIds.filter((id) => !rawZ.includes(id))];
 
+  const sanitizeSizeList = (rawList: unknown, fallback: number[]): number[] => {
+    if (!Array.isArray(rawList) || rawList.length !== validIds.length) return fallback;
+    const nums = rawList.map((n) => Number(n));
+    return nums.every((n) => Number.isFinite(n) && n > 0) ? nums : fallback;
+  };
+
+  const sanitizePrevRect = (
+    p: unknown
+  ): { x: number; y: number; w: number; h: number } | null => {
+    if (!p || typeof p !== 'object') return null;
+    const r = p as Record<string, unknown>;
+    const x = Number(r.x);
+    const y = Number(r.y);
+    const w = Number(r.w);
+    const h = Number(r.h);
+    if (![x, y, w, h].every(Number.isFinite)) return null;
+    return {
+      x: clamp(x, 0, 88),
+      y: clamp(y, 0, 86),
+      w: clamp(w, 22, 100),
+      h: clamp(h, 22, 100),
+    };
+  };
+
   const floats: Record<string, FloatRect> = { ...base.floats };
   if (raw.floats && typeof raw.floats === 'object') {
     validIds.forEach((id) => {
@@ -329,13 +353,13 @@ export function reconcileState(
       if (f && typeof f === 'object') {
         floats[id] = {
           ...floats[id],
-          x: clamp(Number(f.x) || 0, 0, 88),
-          y: clamp(Number(f.y) || 0, 0, 86),
-          w: clamp(Number(f.w) || 48, 22, 100),
-          h: clamp(Number(f.h) || 60, 22, 100),
+          x: clamp(Number(f.x) || 0, -40, 94),
+          y: clamp(Number(f.y) || 0, 0, 91),
+          w: clamp(Number(f.w) || 48, 20, 100),
+          h: clamp(Number(f.h) || 60, 20, 100),
           opacity: clamp(Number(f.opacity) || 1, 0.55, 1),
           maximized: Boolean(f.maximized),
-          prevRect: f.prevRect || null,
+          prevRect: sanitizePrevRect(f.prevRect),
         };
       }
     });
@@ -351,14 +375,8 @@ export function reconcileState(
     activeTabId: validSet.has(raw.activeTabId) ? raw.activeTabId : order[0] || '',
     splitMain: clamp(Number(raw.splitMain) || 47, 22, 78),
     splitSub: clamp(Number(raw.splitSub) || 56, 20, 80),
-    colSizes:
-      Array.isArray(raw.colSizes) && raw.colSizes.length === validIds.length
-        ? raw.colSizes
-        : base.colSizes,
-    rowSizes:
-      Array.isArray(raw.rowSizes) && raw.rowSizes.length === validIds.length
-        ? raw.rowSizes
-        : base.rowSizes,
+    colSizes: sanitizeSizeList(raw.colSizes, base.colSizes),
+    rowSizes: sanitizeSizeList(raw.rowSizes, base.rowSizes),
     floats,
   };
 }

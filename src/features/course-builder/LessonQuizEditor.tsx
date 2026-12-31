@@ -64,9 +64,15 @@ export default function LessonQuizEditor({
                     className="icon-btn-sm"
                     onClick={() => {
                       const nextOpts = q.options.filter((_, k) => k !== oi);
+                      const nextAns =
+                        oi < q.answer
+                          ? q.answer - 1
+                          : oi === q.answer
+                          ? Math.min(q.answer, nextOpts.length - 1)
+                          : q.answer;
                       onUpdate(qi, {
                         options: nextOpts,
-                        answer: Math.min(q.answer, nextOpts.length - 1),
+                        answer: Math.max(0, nextAns),
                       });
                     }}
                   >

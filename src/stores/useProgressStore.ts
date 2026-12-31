@@ -20,7 +20,13 @@ import {
   serializeCourseForExport,
 } from '@/content/courses';
 import { ENGLISH_STARTER_LEMMAS } from '@/content/englishStarterLemmas';
-import { DEFAULT_PROGRESS, loadProgress, saveProgress } from '@/services/storage';
+import {
+  DEFAULT_PROGRESS,
+  isValidProgressBackup,
+  loadProgress,
+  sanitizeProgress,
+  saveProgress,
+} from '@/services/storage';
 import {
   computeProgressStats,
   FLASHCARD_XP,
@@ -31,7 +37,10 @@ import {
 import { DEFAULT_UI_SETTINGS, getThemePreset, type ThemePreset } from '@/services/theme';
 import { ensureLemmasSeeded, getLemmaSummary, LEMMA_TARGET_GOAL } from '@/services/lemmaDb';
 import { isSrsMastered, scheduleSrsReview } from '@/services/srs';
+import { useLessonWorkspaceStore } from './useLessonWorkspaceStore';
 import { useNavigationStore } from './useNavigationStore';
+
+let hydratePromise: Promise<void> | null = null;
 
 function toast(msg: string, type: 'ok' | 'info' | 'err' = 'ok') {
   useNavigationStore.getState().showToast(msg, type);
@@ -77,9 +86,10 @@ interface ProgressState {
   deletePlaygroundProject: (id: string) => void;
   addLemmaToSrs: (lemmaObj: Partial<LemmaRecord> & { id: string; lemma?: string }) => void;
   addBatchLemmasToSrs: (list?: Array<Partial<LemmaRecord>>) => void;
+  removeLemmaSrs: (lemmaId: string) => void;
   reviewLemma: (lemmaId: string, quality: number) => void;
   completeLanguageLesson: (lesson: Lesson) => void;
-  restoreProgress: (imported: Partial<UserProgress>, msg?: string) => void;
+  restoreProgress: (imported: unknown, msg?: string) => boolean;
   resetProgress: () => void;
 }
 
@@ -95,15 +105,24 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
   },
 
   hydrate: async () => {
-    const p = await loadProgress();
-    let sum = get().lemmaSummary;
-    try {
-      await ensureLemmasSeeded(ENGLISH_STARTER_LEMMAS);
-      sum = await getLemmaSummary(true);
-    } catch {
-      // ignore
-    }
-    set({ progress: p, lemmaSummary: sum, ready: true });
+    if (get().ready) return;
+    if (hydratePromise) return hydratePromise;
+    hydratePromise = (async () => {
+      try {
+        const p = await loadProgress();
+        let sum = get().lemmaSummary;
+        try {
+          await ensureLemmasSeeded(ENGLISH_STARTER_LEMMAS);
+          sum = await getLemmaSummary(true);
+        } catch {
+          // ignore
+        }
+        set({ progress: p, lemmaSummary: sum, ready: true });
+      } finally {
+        hydratePromise = null;
+      }
+    })();
+    return hydratePromise;
   },
 
   refreshLemmaSummary: async () => {
@@ -152,8 +171,8 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
           ? 'code'
           : prev.activeDomain || 'code';
       const targetCourse =
-        nextDomain === 'language' && getCourseDomain(activeCourse) !== 'language'
-          ? allCourses.find((c) => getCourseDomain(c) === 'language')
+        getCourseDomain(activeCourse) !== nextDomain
+          ? allCourses.find((c) => getCourseDomain(c) === nextDomain)
           : null;
 
       return {
@@ -259,6 +278,7 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
         },
       };
     });
+    useLessonWorkspaceStore.getState().invalidateLoadedLesson();
     toast(`Курс «${savedCourse.title}» сохранён!`);
   },
 
@@ -284,11 +304,20 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
       const prev = state.progress;
       const nextCustom = (prev.customCourses || []).filter((c) => c.id !== courseId);
       const switching = prev.activeCourseId === courseId;
+      const fallbackCourse = BUILT_IN_COURSES[0];
+      const fallbackLesson =
+        prev.courseLastLesson?.[fallbackCourse.id] || fallbackCourse.lessons[0]?.id || '';
       return {
         progress: {
           ...prev,
           customCourses: nextCustom,
-          activeCourseId: switching ? BUILT_IN_COURSES[0].id : prev.activeCourseId,
+          ...(switching
+            ? {
+                activeDomain: getCourseDomain(fallbackCourse),
+                activeCourseId: fallbackCourse.id,
+                currentLessonId: fallbackLesson,
+              }
+            : {}),
         },
       };
     });
@@ -360,7 +389,7 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
       };
     });
     if (newlyCompleted) {
-      toast(`Урок ${lesson.num} пройден! +${lesson.xp || 60} XP`, 'ok');
+      toast(`Урок ${lesson.num} пройден! +${Number(lesson.xp) || 50} XP`, 'ok');
     }
   },
 
@@ -560,14 +589,20 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
       if (addedCount === 0) return state;
       return { progress: { ...prev, lemmaSrs: nextSrs } };
     });
-    toast(`Добавлено в очередь повторения SRS: +${list.length}`, 'ok');
+    if (addedCount > 0) {
+      toast(`Добавлено в очередь повторения SRS: +${addedCount}`, 'ok');
+    } else {
+      toast('Все выбранные слова уже есть в SRS.', 'info');
+    }
   },
 
   addLemmaToSrs: (lemmaObj) => {
     if (!lemmaObj?.id) return;
+    let added = false;
     set((state) => {
       const prev = state.progress;
       if (prev.lemmaSrs?.[lemmaObj.id]) return state;
+      added = true;
       return {
         progress: {
           ...prev,
@@ -584,7 +619,20 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
         },
       };
     });
-    toast(`«${lemmaObj.lemma || lemmaObj.id}» добавлено в повторение (SRS)`, 'info');
+    if (added) {
+      toast(`«${lemmaObj.lemma || lemmaObj.id}» добавлено в повторение (SRS)`, 'info');
+    }
+  },
+
+  removeLemmaSrs: (lemmaId) => {
+    if (!lemmaId) return;
+    set((state) => {
+      const prev = state.progress;
+      if (!prev.lemmaSrs || !prev.lemmaSrs[lemmaId]) return state;
+      const nextSrs = { ...prev.lemmaSrs };
+      delete nextSrs[lemmaId];
+      return { progress: { ...prev, lemmaSrs: nextSrs } };
+    });
   },
 
   reviewLemma: (lemmaId, quality) => {
@@ -644,27 +692,29 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
       };
     });
     if (newlyCompleted) {
-      toast(`Урок ${lesson.num} пройден! +${lesson.xp || 60} XP`, 'ok');
+      toast(`Урок ${lesson.num} пройден! +${Number(lesson.xp) || 50} XP`, 'ok');
     }
   },
 
   restoreProgress: (imported, msg = 'Резервная копия восстановлена!') => {
-    set({
-      progress: {
-        ...DEFAULT_PROGRESS,
-        ...imported,
-        uiSettings: {
-          ...DEFAULT_UI_SETTINGS,
-          ...(imported.uiSettings || {}),
-        },
-      },
-    });
+    if (!isValidProgressBackup(imported)) {
+      toast('Файл не является корректной резервной копией прогресса.', 'err');
+      return false;
+    }
+    const sanitized = sanitizeProgress(imported);
+    useLessonWorkspaceStore.getState().invalidateLoadedLesson();
+    set({ progress: sanitized });
     toast(msg);
+    return true;
   },
 
   resetProgress: () => {
+    useLessonWorkspaceStore.getState().invalidateLoadedLesson();
     set((state) => {
       const prev = state.progress;
+      const fallbackCourse =
+        getAllCoursesFromProgress(prev).find((c) => c.id === prev.activeCourseId) ||
+        BUILT_IN_COURSES[0];
       return {
         progress: {
           ...DEFAULT_PROGRESS,
@@ -674,6 +724,7 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
           customCourses: prev.customCourses,
           activeDomain: prev.activeDomain,
           activeCourseId: prev.activeCourseId,
+          currentLessonId: fallbackCourse.lessons[0]?.id || DEFAULT_PROGRESS.currentLessonId,
         },
       };
     });
@@ -681,15 +732,30 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
   },
 }));
 
-// Debounced persistence & derived xp/streak sync outside React render cycle
+// Debounced persistence & flush on page unload
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+function flushPendingProgressSave() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (useProgressStore.getState().ready) {
+    saveProgress(useProgressStore.getState().progress);
+  }
+}
+
 useProgressStore.subscribe((state, prevState) => {
   if (!state.ready || state.progress === prevState.progress) return;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
+    saveTimer = null;
     saveProgress(useProgressStore.getState().progress);
   }, 500);
 });
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('beforeunload', flushPendingProgressSave);
+  window.addEventListener('pagehide', flushPendingProgressSave);
+}
 
 export function useDerivedCourseState() {
   const customCourses = useProgressStore((s) => s.progress.customCourses);

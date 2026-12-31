@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -35,6 +35,7 @@ const DRILLS = CODE_DRILLS as unknown as CodeDrill[];
 
 interface DrillsTabProps {
   theme: ThemeMode;
+  isCompact?: boolean;
   editorPrefs?: Partial<EditorPreferences>;
   completedDrills?: string[];
   drillCode?: Record<string, DrillCodeBuffer>;
@@ -46,6 +47,7 @@ interface DrillsTabProps {
 
 export default function DrillsTab({
   theme,
+  isCompact = false,
   editorPrefs = {},
   completedDrills = [],
   drillCode = {},
@@ -92,10 +94,18 @@ export default function DrillsTab({
     [drill]
   );
 
+  const checkSeqRef = useRef(0);
+  const dirtyRef = useRef(false);
+  const latestBufRef = useRef({ drillId: drill.id, html, css });
+
+  latestBufRef.current = { drillId: drill.id, html, css };
+
   useEffect(() => {
     const saved = drillCode?.[drill.id];
     setHtml(saved?.html ?? drill.starterHtml);
     setCss(saved?.css ?? drill.starterCss);
+    dirtyRef.current = false;
+    checkSeqRef.current += 1;
     setTab(drill.topic === 'HTML Forms' ? 'html' : 'css');
     setResults([]);
     setRevealedHints(0);
@@ -106,9 +116,19 @@ export default function DrillsTab({
 
   useEffect(() => {
     const t = setTimeout(() => {
-      onSaveDrillCode?.(drill.id, { html, css });
+      if (dirtyRef.current) {
+        dirtyRef.current = false;
+        onSaveDrillCode?.(drill.id, { html, css });
+      }
     }, 500);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      if (dirtyRef.current) {
+        dirtyRef.current = false;
+        const snap = latestBufRef.current;
+        onSaveDrillCode?.(snap.drillId, { html: snap.html, css: snap.css });
+      }
+    };
   }, [drill.id, html, css, onSaveDrillCode]);
 
   useEffect(() => {
@@ -130,10 +150,13 @@ export default function DrillsTab({
   }, [drill.id, drill.title, drill.description, html, css, results, onSyncContext]);
 
   const handleCheck = async () => {
-    const res = await runChecks(drill.checks, html, css);
+    const seq = ++checkSeqRef.current;
+    const targetDrill = drill;
+    const res = await runChecks(targetDrill.checks, html, css);
+    if (seq !== checkSeqRef.current) return;
     setResults(res);
     if (res.length > 0 && res.every((r) => r.passed)) {
-      onCompleteDrill(drill.id, drill.xp || 40);
+      onCompleteDrill(targetDrill.id, targetDrill.xp || 40);
     }
   };
 
@@ -299,6 +322,7 @@ export default function DrillsTab({
                   type="button"
                   className="btn-danger-xs"
                   onClick={() => {
+                    dirtyRef.current = true;
                     setHtml(drill.starterHtml);
                     setCss(drill.starterCss);
                     setResults([]);
@@ -425,6 +449,7 @@ export default function DrillsTab({
         <WorkspaceCanvas
           storageKey="drills-workspace"
           defaultLayout="split"
+          isCompact={isCompact}
           panes={[
             {
               id: 'editor',
@@ -453,8 +478,13 @@ export default function DrillsTab({
                   </div>
                   <div className="editor-body">
                     <CodeEditor
+                      docKey={`${drill.id}:${tab}`}
                       value={tab === 'html' ? html : css}
-                      onChange={tab === 'html' ? setHtml : setCss}
+                      onChange={(val) => {
+                        dirtyRef.current = true;
+                        if (tab === 'html') setHtml(val);
+                        else setCss(val);
+                      }}
                       language={tab}
                       theme={theme}
                       {...editorPrefs}

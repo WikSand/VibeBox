@@ -72,7 +72,7 @@ function readZipEntries(zipBuffer, options = {}) {
 
   const entries = [];
   let offset = cdOffset;
-  let totalBytes = 0;
+  let actualTotalBytes = 0;
 
   for (let idx = 0; idx < entryCount; idx++) {
     if (offset + 46 > zipBuffer.length || zipBuffer.readUInt32LE(offset) !== 0x02014b50) {
@@ -107,10 +107,6 @@ function readZipEntries(zipBuffer, options = {}) {
     if (uncompSize > maxFileSize) {
       throw new Error(`Файл слишком большой в архиве: ${safeName}`);
     }
-    totalBytes += uncompSize;
-    if (totalBytes > maxTotalSize) {
-      throw new Error('Превышен максимальный общий размер распаковки архива.');
-    }
 
     if (
       localHeaderOffset + 30 > zipBuffer.length ||
@@ -129,11 +125,22 @@ function readZipEntries(zipBuffer, options = {}) {
     const compBuf = zipBuffer.subarray(dataStart, dataStart + compSize);
     let data;
     if (method === 0) {
+      if (compBuf.length > maxFileSize) {
+        throw new Error(`Файл слишком большой в архиве: ${safeName}`);
+      }
       data = Buffer.from(compBuf);
     } else if (method === 8) {
       data = zlib.inflateRawSync(compBuf, { maxOutputLength: maxFileSize });
     } else {
       throw new Error(`Неподдерживаемый метод сжатия ZIP (${method}) для ${safeName}`);
+    }
+
+    if (data.length > maxFileSize) {
+      throw new Error(`Файл слишком большой в архиве: ${safeName}`);
+    }
+    actualTotalBytes += data.length;
+    if (actualTotalBytes > maxTotalSize) {
+      throw new Error('Превышен максимальный общий размер распаковки архива.');
     }
 
     if (crc32(data) !== expectedCrc) {
@@ -153,10 +160,12 @@ function createZipBuffer(files) {
   const localParts = [];
   const centralParts = [];
   let localOffset = 0;
+  let writtenCount = 0;
 
   for (const file of files) {
     const safeName = sanitizeZipPath(file.name);
     if (!safeName) continue;
+    writtenCount += 1;
     const nameBuf = Buffer.from(safeName, 'utf8');
     const raw = Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data);
     const checksum = crc32(raw);
@@ -210,8 +219,8 @@ function createZipBuffer(files) {
   eocd.writeUInt32LE(0x06054b50, 0);
   eocd.writeUInt16LE(0, 4);
   eocd.writeUInt16LE(0, 6);
-  eocd.writeUInt16LE(files.length, 8);
-  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt16LE(writtenCount, 8);
+  eocd.writeUInt16LE(writtenCount, 10);
   eocd.writeUInt32LE(centralBuf.length, 12);
   eocd.writeUInt32LE(localOffset, 16);
   eocd.writeUInt16LE(0, 20);

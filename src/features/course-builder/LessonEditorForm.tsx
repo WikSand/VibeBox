@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { BookOpen, CheckSquare, Code2, Eye, HelpCircle } from 'lucide-react';
 import { MarkdownBlock } from '@/shared/RichText';
 import type { Course, LemmaRecord, Lesson, LessonCheck, QuizQuestion } from '@/types';
@@ -37,6 +38,28 @@ export default function LessonEditorForm({
   onUpdateQuizQ,
   onRemoveQuizQ,
 }: LessonEditorFormProps) {
+  const formatLemmas = (lemmas?: LemmaRecord[]) =>
+    (lemmas || [])
+      .map((w) =>
+        [w.lemma, w.translation, w.ipa || '', w.pos || 'word', w.example || '']
+          .join(' | ')
+          .replace(/( \| )+$/, '')
+      )
+      .join('\n');
+
+  const [keyTakeawaysText, setKeyTakeawaysText] = useState(() =>
+    (lesson.keyTakeaways || []).join('\n')
+  );
+  const [hintsText, setHintsText] = useState(() => (lesson.hints || []).join('\n'));
+  const [lemmasText, setLemmasText] = useState(() => formatLemmas(lesson.lemmas));
+
+  useEffect(() => {
+    setKeyTakeawaysText((lesson.keyTakeaways || []).join('\n'));
+    setHintsText((lesson.hints || []).join('\n'));
+    setLemmasText(formatLemmas(lesson.lemmas));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lesson.id]);
+
   return (
     <div className="builder-lesson-wrap">
       <div className="pane-tabs">
@@ -178,15 +201,17 @@ export default function LessonEditorForm({
               <label>Главные выводы (каждый с новой строки)</label>
               <textarea
                 rows={3}
-                value={(lesson.keyTakeaways || []).join('\n')}
-                onChange={(e) =>
+                value={keyTakeawaysText}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setKeyTakeawaysText(val);
                   onUpdateLesson(lesson.id, {
-                    keyTakeaways: e.target.value
+                    keyTakeaways: val
                       .split('\n')
                       .map((s) => s.trim())
                       .filter(Boolean),
-                  })
-                }
+                  });
+                }}
               />
             </div>
           </>
@@ -298,15 +323,17 @@ export default function LessonEditorForm({
               <label>Подсказки (каждая с новой строки)</label>
               <textarea
                 rows={3}
-                value={(lesson.hints || []).join('\n')}
-                onChange={(e) =>
+                value={hintsText}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setHintsText(val);
                   onUpdateLesson(lesson.id, {
-                    hints: e.target.value
+                    hints: val
                       .split('\n')
                       .map((s) => s.trim())
                       .filter(Boolean),
-                  })
-                }
+                  });
+                }}
               />
             </div>
           </>
@@ -329,15 +356,11 @@ export default function LessonEditorForm({
             <textarea
               rows={12}
               className="mono-textarea"
-              value={(lesson.lemmas || [])
-                .map((w) =>
-                  [w.lemma, w.translation, w.ipa || '', w.pos || 'word', w.example || '']
-                    .join(' | ')
-                    .replace(/( \| )+$/, '')
-                )
-                .join('\n')}
+              value={lemmasText}
               onChange={(e) => {
-                const parsed = e.target.value
+                const val = e.target.value;
+                setLemmasText(val);
+                const parsed = val
                   .split('\n')
                   .map((line) => line.trim())
                   .filter(Boolean)

@@ -131,12 +131,20 @@ function mergeCandidate(map, word, data, freqMap) {
   return false;
 }
 
-async function streamKaikkiFromReadable(nodeReadable, lemmaMap, freqMap) {
+async function streamKaikkiFromReadable(nodeReadable, lemmaMap, freqMap, upstreamReadable = null) {
   const rl = readline.createInterface({ input: nodeReadable, crlfDelay: Infinity });
   let scanned = 0;
   let lastPrint = Date.now();
+  let streamError = null;
+  const onErr = (err) => {
+    streamError = err;
+    rl.close();
+  };
+  upstreamReadable?.on('error', onErr);
+  nodeReadable.on('error', onErr);
 
-  for await (const line of rl) {
+  try {
+    for await (const line of rl) {
     scanned += 1;
     if (!line || line[0] !== '{') continue;
     let obj;
@@ -217,8 +225,16 @@ async function streamKaikkiFromReadable(nodeReadable, lemmaMap, freqMap) {
     if (FAST_MODE && lemmaMap.size >= LIMIT) {
       rl.close();
       nodeReadable.destroy?.();
+      upstreamReadable?.destroy?.();
       break;
     }
+  }
+  if (streamError) {
+    throw streamError;
+  }
+  } finally {
+    upstreamReadable?.off?.('error', onErr);
+    nodeReadable.off?.('error', onErr);
   }
   process.stdout.write('\n');
 }
@@ -274,8 +290,10 @@ async function main() {
     console.log(`[2/3] Обработка локального файла: ${LOCAL_FILE}`);
     const lower = LOCAL_FILE.toLowerCase();
     if (lower.endsWith('.gz')) {
-      const stream = fs.createReadStream(LOCAL_FILE).pipe(zlib.createGunzip());
-      await streamKaikkiFromReadable(stream, lemmaMap, freqMap);
+      const rawLocalStream = fs.createReadStream(LOCAL_FILE);
+      const gunzip = zlib.createGunzip();
+      rawLocalStream.pipe(gunzip);
+      await streamKaikkiFromReadable(gunzip, lemmaMap, freqMap, rawLocalStream);
     } else if (lower.endsWith('.jsonl')) {
       await streamKaikkiFromReadable(fs.createReadStream(LOCAL_FILE), lemmaMap, freqMap);
     } else {
@@ -312,11 +330,14 @@ async function main() {
           console.log(`      Пропускаю (${resp.status})...`);
           continue;
         }
-        let stream = Readable.fromWeb(resp.body);
+        const rawStream = Readable.fromWeb(resp.body);
         if (url.endsWith('.gz')) {
-          stream = stream.pipe(zlib.createGunzip());
+          const gunzip = zlib.createGunzip();
+          rawStream.pipe(gunzip);
+          await streamKaikkiFromReadable(gunzip, lemmaMap, freqMap, rawStream);
+        } else {
+          await streamKaikkiFromReadable(rawStream, lemmaMap, freqMap);
         }
-        await streamKaikkiFromReadable(stream, lemmaMap, freqMap);
         if (lemmaMap.size > 1000) {
           ok = true;
           break;

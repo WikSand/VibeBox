@@ -13,6 +13,7 @@ const FALLBACK_KOKORO_HOME = path.join(USER_DATA, 'kokoro');
 let childProc = null;
 let startPromise = null;
 let statusListener = null;
+let startToken = 0;
 
 let status = {
   state: 'stopped', // stopped | bootstrapping | starting | running | external | error
@@ -382,10 +383,14 @@ async function startKokoroServer(options = {}) {
     return startPromise;
   }
 
+  const token = ++startToken;
   startPromise = (async () => {
     try {
       const scriptPath = ensureServerScript(paths);
       const venvPy = await ensureLocalVenvReady(paths);
+      if (token !== startToken) {
+        return { ok: false, canceled: true, status: getKokoroStatus() };
+      }
       fs.mkdirSync(paths.modelsDir, { recursive: true });
 
       updateStatus({
@@ -395,8 +400,9 @@ async function startKokoroServer(options = {}) {
         detail: 'Запускаю локальный сервер Kokoro TTS (Adam)…',
       });
 
-      const host = u.hostname === 'localhost' ? '127.0.0.1' : u.hostname;
-      const port = u.port || (u.protocol === 'https:' ? '443' : '8880');
+      const rawHost = u.hostname === 'localhost' ? '127.0.0.1' : u.hostname.replace(/^\[|\]$/g, '');
+      const host = rawHost === '::1' ? '127.0.0.1' : rawHost;
+      const port = u.port || (u.protocol === 'https:' ? '443' : '80');
 
       const proc = spawn(venvPy, ['-u', scriptPath], {
         cwd: paths.baseDir,
@@ -438,10 +444,16 @@ async function startKokoroServer(options = {}) {
 
       const deadline = Date.now() + 240000;
       while (Date.now() < deadline) {
+        if (token !== startToken) {
+          return { ok: false, canceled: true, status: getKokoroStatus() };
+        }
         if (!childProc || exitError) {
           throw new Error(exitError || 'Сервер Kokoro завершился во время запуска.');
         }
         const check = await pingKokoro(endpoint, 1200);
+        if (token !== startToken) {
+          return { ok: false, canceled: true, status: getKokoroStatus() };
+        }
         if (check.ok) {
           updateStatus({
             state: 'running',
@@ -459,6 +471,9 @@ async function startKokoroServer(options = {}) {
 
       throw new Error('Таймаут запуска сервера Kokoro TTS.');
     } catch (err) {
+      if (token !== startToken) {
+        return { ok: false, canceled: true, status: getKokoroStatus() };
+      }
       stopKokoroServer();
       updateStatus({
         state: 'error',
@@ -482,6 +497,7 @@ async function startKokoroServer(options = {}) {
 }
 
 function stopKokoroServer() {
+  startToken += 1;
   const proc = childProc;
   childProc = null;
   if (proc && !proc.killed && proc.pid) {

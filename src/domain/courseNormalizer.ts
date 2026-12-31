@@ -113,7 +113,9 @@ export function normalizeCourse(raw: Record<string, any> | Course | null | undef
       .toLowerCase()
       .replace(/[^a-z0-9_-]+/g, '-')
       .replace(/^-|-$/g, '') || `course-${Date.now()}`;
-  const id = makeUniqueId ? `${baseId}-${Date.now().toString(36)}` : baseId;
+  const id = makeUniqueId
+    ? `${baseId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    : baseId;
   const mode: CourseMode = ['html-css', 'web-js', 'code', 'language', 'theory'].includes(src.mode)
     ? src.mode
     : 'html-css';
@@ -165,7 +167,7 @@ export function normalizeCourse(raw: Record<string, any> | Course | null | undef
               copy.flags = c.regex.flags;
             } else if (c.pattern) {
               copy.pattern = String(c.pattern);
-              copy.flags = String(c.flags || 'i');
+              copy.flags = c.flags !== undefined ? String(c.flags) : 'i';
             }
             return copy;
           })
@@ -243,12 +245,19 @@ export function normalizeCourse(raw: Record<string, any> | Course | null | undef
         lemmas,
         exercises,
         quiz: Array.isArray(l.quiz)
-          ? l.quiz.map((q: Record<string, any>) => ({
-              q: String(q.q || ''),
-              options: Array.isArray(q.options) ? q.options.map(String) : ['Вариант 1', 'Вариант 2'],
-              answer: Math.max(0, Number(q.answer) || 0),
-              explanation: String(q.explanation || ''),
-            }))
+          ? l.quiz.map((q: Record<string, any>) => {
+              const opts =
+                Array.isArray(q.options) && q.options.length > 0
+                  ? q.options.map(String)
+                  : ['Вариант 1', 'Вариант 2'];
+              const rawAns = Math.round(Number(q.answer) || 0);
+              return {
+                q: String(q.q || ''),
+                options: opts,
+                answer: Math.max(0, Math.min(opts.length - 1, rawAns)),
+                explanation: String(q.explanation || ''),
+              };
+            })
           : [],
       };
     }
@@ -269,7 +278,7 @@ export function normalizeCourse(raw: Record<string, any> | Course | null | undef
       .toUpperCase(),
     category: String(src.category || (domain === 'language' ? 'Иностранные языки' : 'Мои курсы')).trim(),
     level: String(src.level || (domain === 'language' ? 'A1' : 'Начальный')).trim(),
-    accent: /^#[0-9a-f]{3,6}$/i.test(src.accent || '') ? src.accent : '#5865f2',
+    accent: /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(src.accent || '') ? src.accent : '#5865f2',
     mode,
     targetLang,
     lemmaGoal: Number(src.lemmaGoal) || (domain === 'language' ? 42000 : 0),

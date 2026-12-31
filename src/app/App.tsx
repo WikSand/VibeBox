@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { getCourseDomain } from '@/content/courses';
 import {
   exportCustomCoursesBundle,
@@ -123,10 +123,26 @@ export default function App() {
 
   useEffect(() => {
     if (!ready || !currentLesson) return;
+    const latest = { lessonId: currentLesson.id, html, css, js, code };
     const t = setTimeout(() => {
-      saveLessonCode(currentLesson.id, { html, css, js, code });
+      saveLessonCode(latest.lessonId, {
+        html: latest.html,
+        css: latest.css,
+        js: latest.js,
+        code: latest.code,
+      });
     }, 600);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      if (useLessonWorkspaceStore.getState().lessonInteracted) {
+        saveLessonCode(latest.lessonId, {
+          html: latest.html,
+          css: latest.css,
+          js: latest.js,
+          code: latest.code,
+        });
+      }
+    };
   }, [ready, currentLesson, html, css, js, code, saveLessonCode]);
 
   useEffect(() => {
@@ -165,6 +181,16 @@ export default function App() {
   menuActionsRef.current = {
     toggleTheme: toggleQuickTheme,
     exportCurrent: async () => {
+      if (view === 'playground') {
+        const msg = await exportProjectHtml({
+          html: externalContext.html ?? '',
+          css: externalContext.css ?? '',
+          js: '',
+          filename: 'playground.html',
+        });
+        if (msg) showToast(msg);
+        return;
+      }
       if (courseMode === 'web-js' || courseMode === 'html-css') {
         const msg = await exportProjectHtml({
           html,
@@ -179,6 +205,14 @@ export default function App() {
     },
   };
 
+  const handleSetSettingsTab = useCallback(
+    (t: Parameters<typeof openSettings>[0] | null) => {
+      if (t) openSettings(t);
+      else closeSettings();
+    },
+    [openSettings, closeSettings]
+  );
+
   useDesktopShortcuts({
     view,
     settingsTab,
@@ -188,7 +222,7 @@ export default function App() {
     canDockSidebars,
     setView,
     setAiOpen,
-    setSettingsTab: (t) => (t ? openSettings(t) : closeSettings()),
+    setSettingsTab: handleSetSettingsTab,
     setEditingCourse,
     setSidebarOpen,
     menuActionsRef,
@@ -198,6 +232,8 @@ export default function App() {
     if (view === 'learn' && currentLesson) {
       return {
         mode: courseMode,
+        courseTitle: activeCourse?.title,
+        codeLang: activeCourse?.codeLang,
         lesson: currentLesson,
         html,
         css,
@@ -208,6 +244,8 @@ export default function App() {
     }
     return {
       mode: externalContext.mode || courseMode,
+      courseTitle: externalContext.courseTitle ?? activeCourse?.title,
+      codeLang: externalContext.codeLang ?? activeCourse?.codeLang,
       lesson: externalContext.lesson ?? null,
       html: externalContext.html ?? '',
       css: externalContext.css ?? '',
@@ -215,7 +253,19 @@ export default function App() {
       code: externalContext.code ?? '',
       checkResults: externalContext.checkResults ?? [],
     };
-  }, [view, currentLesson, courseMode, html, css, js, code, checkResults, externalContext]);
+  }, [
+    view,
+    currentLesson,
+    activeCourse?.title,
+    activeCourse?.codeLang,
+    courseMode,
+    html,
+    css,
+    js,
+    code,
+    checkResults,
+    externalContext,
+  ]);
 
   const completedInActiveCourse = useMemo(() => {
     if (!activeCourse) return 0;
@@ -226,13 +276,13 @@ export default function App() {
   if (!ready) {
     return (
       <div className="app-shell">
-        <div className="loading-screen">Загрузка учебной среды...</div>
+        <div className="splash-screen">Загрузка учебной среды...</div>
       </div>
     );
   }
 
   return (
-    <div className={`app-shell ${uiSettings.swapPanels ? 'swap-panels' : ''}`}>
+    <div className="app-shell">
       <Topbar
         view={view}
         activeDomain={activeDomain}
@@ -257,7 +307,7 @@ export default function App() {
         onOpenSettings={() => openSettings('appearance')}
       />
 
-      <div className="main-area">
+      <div className="main-frame">
         {view === 'learn' && sidebarOpen && canDockSidebars && activeCourse && (
           <CourseSidebar
             course={activeCourse}
@@ -274,7 +324,7 @@ export default function App() {
           />
         )}
 
-        <main className="main-content">
+        <main className="view-host">
           <AppRouter
             isCompact={isCompact}
             sidePreview={sidePreview}
@@ -300,59 +350,59 @@ export default function App() {
 
       {view === 'learn' && sidebarOpen && !canDockSidebars && activeCourse && (
         <div
-          className="drawer-backdrop drawer-left"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSidebarOpen(false);
-          }}
+          className="drawer-backdrop left"
+          onMouseDown={() => setSidebarOpen(false)}
         >
-          <CourseSidebar
-            isDrawer
-            course={activeCourse}
-            currentLessonId={currentLesson?.id || ''}
-            completedLessons={progress.completedLessons}
-            xp={stats.xp}
-            streakDays={stats.streakDays}
-            onSelectLesson={(id) => selectLessonAndOpen(id, canDockSidebars)}
-            onOpenCatalog={() => {
-              setSidebarOpen(false);
-              setView('courses');
-            }}
-            onEditCourse={
-              !activeCourse.builtIn
-                ? () => {
-                    setSidebarOpen(false);
-                    setEditingCourse(activeCourse);
-                  }
-                : null
-            }
-            onClose={() => setSidebarOpen(false)}
-          />
+          <div className="drawer-slot" onMouseDown={(e) => e.stopPropagation()}>
+            <CourseSidebar
+              isDrawer
+              course={activeCourse}
+              currentLessonId={currentLesson?.id || ''}
+              completedLessons={progress.completedLessons}
+              xp={stats.xp}
+              streakDays={stats.streakDays}
+              onSelectLesson={(id) => selectLessonAndOpen(id, canDockSidebars)}
+              onOpenCatalog={() => {
+                setSidebarOpen(false);
+                setView('courses');
+              }}
+              onEditCourse={
+                !activeCourse.builtIn
+                  ? () => {
+                      setSidebarOpen(false);
+                      setEditingCourse(activeCourse);
+                    }
+                  : null
+              }
+              onClose={() => setSidebarOpen(false)}
+            />
+          </div>
         </div>
       )}
 
       {aiOpen && !canDockSidebars && (
         <div
-          className="drawer-backdrop drawer-right"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setAiOpen(false);
-          }}
+          className="drawer-backdrop right"
+          onMouseDown={() => setAiOpen(false)}
         >
-          <AiTutorPanel
-            isDrawer
-            aiSettings={aiSettings}
-            serverHealth={serverHealth}
-            context={aiContext}
-            pendingPrompt={pendingAiPrompt}
-            onConsumePendingPrompt={consumePendingPrompt}
-            onOpenSettings={() => {
-              setAiOpen(false);
-              openSettings('gemini');
-            }}
-            onClose={() => setAiOpen(false)}
-            onInsertCode={(lang, inserted) =>
-              insertCode(lang, inserted, courseMode, isCompact, externalContext)
-            }
-          />
+          <div className="drawer-slot" onMouseDown={(e) => e.stopPropagation()}>
+            <AiTutorPanel
+              isDrawer
+              aiSettings={aiSettings}
+              serverHealth={serverHealth}
+              context={aiContext}
+              pendingPrompt={pendingAiPrompt}
+              onConsumePendingPrompt={consumePendingPrompt}
+              onOpenSettings={() => {
+                setAiOpen(false);
+                openSettings('gemini');
+              }}
+              onClose={() => setAiOpen(false)}
+              onInsertCode={(lang, inserted) =>
+                insertCode(lang, inserted, courseMode, isCompact, externalContext)
+              }
+            />
+          </div>
         </div>
       )}
 
@@ -424,7 +474,7 @@ export default function App() {
       />
 
       {toast && (
-        <div className={`toast toast-${toast.type}`} role="status">
+        <div className={`toast ${toast.type}`} role="status">
           {toast.msg}
         </div>
       )}

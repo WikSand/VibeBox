@@ -353,6 +353,7 @@ body.resizing-row iframe {
 }
 .toast.ok { border-color: rgba(16, 185, 129, 0.55); color: var(--ok); }
 .toast.info { border-color: var(--accent-border); color: var(--text-primary); }
+.toast.err { border-color: rgba(239, 68, 68, 0.55); color: var(--err); }
 
 /* Apply user theory font size & radius cleanly */
 .theory-section p,

@@ -6,6 +6,13 @@ const os = require('os');
 const crypto = require('crypto');
 const { USER_DATA } = require('./storage.cjs');
 const { readZipEntries, writeEntriesToDir } = require('./zipSafe.cjs');
+const {
+  isProtectedSourceTop,
+  normalizeUpdateSource,
+  validateDownloadUrl,
+  resolveRemoteAssetUrl,
+  selectPreferredExeAsset,
+} = require('../shared/updaterUtils.cjs');
 
 const LIVE_DIR = path.join(USER_DATA, 'live-dist');
 const PREV_DIR = path.join(USER_DATA, 'live-dist-prev');
@@ -13,8 +20,6 @@ const STAGING_DIR = path.join(USER_DATA, 'live-dist-staging');
 const DEFAULT_BUILD_WORKSPACE = path.join(USER_DATA, 'build-workspace');
 const UPDATER_CFG_PATH = path.join(USER_DATA, 'markuplab-updater.json');
 const BUNDLED_DIST = path.join(__dirname, '..', 'dist');
-
-const PROTECTED_SOURCE_TOP = new Set(['node_modules', '.env', '.git', 'release', 'dist', '.kokoro-venv', '.kokoro-python', '.kokoro-models', '.kokoro-tools', '.kokoro-cache']);
 
 const PATCH_ALLOWED_EXTS = new Set([
   '.html',
@@ -147,49 +152,6 @@ function loadUpdaterConfig() {
     lastCheckedAt: raw.lastCheckedAt || null,
     projectDir,
   };
-}
-
-function normalizeUpdateSource(rawSource) {
-  const s = String(rawSource || '').trim();
-  if (!s) return '';
-
-  if (/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(s)) {
-    return s;
-  }
-
-  let parsed;
-  try {
-    parsed = new URL(s);
-  } catch {
-    throw new Error('Укажите GitHub-репозиторий (owner/repo) или корректный HTTPS URL к update.json.');
-  }
-  if (parsed.username || parsed.password) {
-    throw new Error('Учётные данные в URL обновления запрещены.');
-  }
-  const host = parsed.hostname.toLowerCase();
-  const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
-  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocal)) {
-    throw new Error('Для удалённого обновления требуется HTTPS (HTTP разрешён только для localhost / 127.0.0.1).');
-  }
-  return parsed.toString();
-}
-
-function validateDownloadUrl(rawUrl) {
-  let parsed;
-  try {
-    parsed = new URL(String(rawUrl || '').trim());
-  } catch {
-    throw new Error('Некорректный URL файла обновления.');
-  }
-  if (parsed.username || parsed.password) {
-    throw new Error('Учётные данные в URL запрещены.');
-  }
-  const host = parsed.hostname.toLowerCase();
-  const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
-  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocal)) {
-    throw new Error('Загрузка обновлений разрешена только по HTTPS (или локальный localhost).');
-  }
-  return parsed.toString();
 }
 
 function saveUpdaterConfig(next = {}) {
@@ -540,8 +502,7 @@ async function applySourceEntriesAndBuild(entries, { mainWindow, sourceLabel, ve
 
   const resolvedProject = path.resolve(projectDir);
   for (const entry of entries) {
-    const top = entry.name.split('/')[0];
-    if (PROTECTED_SOURCE_TOP.has(top)) continue;
+    if (isProtectedSourceTop(entry.name)) continue;
     const dest = path.resolve(resolvedProject, entry.name);
     if (!dest.startsWith(resolvedProject + path.sep) && dest !== resolvedProject) {
       throw new Error(`Небезопасный путь в архиве: ${entry.name}`);
@@ -766,6 +727,9 @@ async function checkRemoteUpdate(overrideSource) {
   } finally {
     clearTimeout(timeout);
   }
+  if (resp.url) {
+    validateDownloadUrl(resp.url);
+  }
 
   const data = await resp.json().catch(() => null);
   if (!resp.ok || !data) {
@@ -782,23 +746,25 @@ async function checkRemoteUpdate(overrideSource) {
   let installerSha256 = '';
   let releaseUrl = '';
 
+  const assetBaseUrl = resp.url || fetchUrl;
+
   if (isGithubSlug) {
     latestVersion = String(data.tag_name || data.name || '').replace(/^v/i, '').trim();
     notes = String(data.body || '').trim();
     releaseUrl = data.html_url || '';
     const assets = Array.isArray(data.assets) ? data.assets : [];
     const patchAsset = assets.find((a) => /\.zip$/i.test(a.name || ''));
-    const exeAsset = assets.find((a) => /setup.*\.exe$/i.test(a.name || '') || /\.exe$/i.test(a.name || ''));
+    const exeAsset = selectPreferredExeAsset(assets);
     if (patchAsset?.browser_download_url) patchUrl = patchAsset.browser_download_url;
     if (exeAsset?.browser_download_url) installerUrl = exeAsset.browser_download_url;
   } else {
     latestVersion = String(data.version || '').replace(/^v/i, '').trim();
     notes = String(data.notes || '').trim();
-    patchUrl = String(data.patchUrl || '').trim();
+    patchUrl = resolveRemoteAssetUrl(data.patchUrl, assetBaseUrl);
     patchSha256 = String(data.patchSha256 || '').trim().toLowerCase();
-    installerUrl = String(data.installerUrl || '').trim();
+    installerUrl = resolveRemoteAssetUrl(data.installerUrl, assetBaseUrl);
     installerSha256 = String(data.installerSha256 || '').trim().toLowerCase();
-    releaseUrl = String(data.releaseUrl || '').trim();
+    releaseUrl = resolveRemoteAssetUrl(data.releaseUrl, assetBaseUrl);
   }
 
   if (!latestVersion) {
@@ -826,7 +792,11 @@ async function downloadToBuffer(url, onProgress) {
     method: 'GET',
     headers: { 'User-Agent': `MarkupLab-AI/${getBundledVersion()}` },
   });
+  if (resp.url) {
+    validateDownloadUrl(resp.url);
+  }
   if (!resp.ok) {
+    await resp.body?.cancel?.().catch(() => {});
     throw new Error(`Ошибка загрузки обновления (HTTP ${resp.status}).`);
   }
 
@@ -849,6 +819,7 @@ async function downloadToBuffer(url, onProgress) {
     const chunk = Buffer.from(value);
     received += chunk.length;
     if (received > maxBytes) {
+      await reader.cancel().catch(() => {});
       throw new Error('Размер файла обновления превышает допустимый лимит.');
     }
     chunks.push(chunk);

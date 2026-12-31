@@ -980,7 +980,7 @@
   flex-shrink: 0;
 }
 .project-branch-banner.final .project-branch-info > svg {
-  color: var(--emerald);
+  color: var(--ok);
 }
 .project-branch-info strong {
   display: block;
@@ -1132,18 +1132,18 @@
   background: var(--bg-hover);
 }
 .lcards-opt.correct {
-  border-color: var(--emerald);
+  border-color: var(--ok);
   background: rgba(16, 185, 129, 0.12);
 }
 .lcards-opt.wrong {
-  border-color: var(--rose);
+  border-color: var(--err);
   background: rgba(244, 63, 94, 0.12);
 }
 .lcards-opt-text {
   flex: 1;
 }
-.lcards-res-ic.ok { color: var(--emerald); flex-shrink: 0; }
-.lcards-res-ic.bad { color: var(--rose); flex-shrink: 0; }
+.lcards-res-ic.ok { color: var(--ok); flex-shrink: 0; }
+.lcards-res-ic.bad { color: var(--err); flex-shrink: 0; }
 .lcards-feedback {
   display: flex;
   flex-direction: column;

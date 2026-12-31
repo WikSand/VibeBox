@@ -13,7 +13,7 @@ import {
   Trophy,
   Upload,
 } from 'lucide-react';
-import { getLevelInfo } from '@/services/storage';
+import { getLevelInfo, isValidProgressBackup } from '@/services/storage';
 import { exportProgressBackup } from '@/services/exportService';
 import { computeProgressStats } from '@/services/progressStats';
 import type { Course, LemmaSummary, ProgressStats, UserProgress } from '@/types';
@@ -63,10 +63,10 @@ export default function ProgressView({
       setImportErr('');
       try {
         const parsed = JSON.parse(String(reader.result));
-        if (parsed && typeof parsed === 'object') {
+        if (isValidProgressBackup(parsed)) {
           onImportProgress(parsed as Partial<UserProgress>);
         } else {
-          setImportErr('Файл не содержит корректный объект резервной копии.');
+          setImportErr('Файл не является корректной резервной копией прогресса.');
         }
       } catch {
         setImportErr('Не удалось прочитать JSON-файл резервной копии.');

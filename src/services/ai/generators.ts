@@ -39,9 +39,9 @@ export async function generateGeminiChallenge({
     },
   });
 
-  const raw = (result.text || '').trim().replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+  const raw = (result.text || '').trim().replace(/^```[a-z]*\s*/i, '').replace(/```$/i, '').trim();
   const parsed = JSON.parse(raw);
-  if (!parsed.title || !parsed.starterHtml) {
+  if (!parsed || typeof parsed !== 'object' || !parsed.title || !parsed.starterHtml) {
     throw new Error('Gemini вернул неожиданный формат задачи. Попробуйте ещё раз.');
   }
   return parsed;
@@ -135,9 +135,9 @@ ${checkGuide}
     },
   });
 
-  const raw = (result.text || '').trim().replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+  const raw = (result.text || '').trim().replace(/^```[a-z]*\s*/i, '').replace(/```$/i, '').trim();
   const parsed = JSON.parse(raw);
-  if (!parsed.title || !Array.isArray(parsed.lessons) || parsed.lessons.length === 0) {
+  if (!parsed || typeof parsed !== 'object' || !parsed.title || !Array.isArray(parsed.lessons) || parsed.lessons.length === 0) {
     throw new Error('Gemini вернул некорректный формат курса. Попробуйте ещё раз.');
   }
   return parsed;
@@ -188,8 +188,10 @@ export async function generateGeminiLesson({
     generationConfig: { responseMimeType: 'application/json' },
   });
 
-  const raw = (result.text || '').trim().replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+  const raw = (result.text || '').trim().replace(/^```[a-z]*\s*/i, '').replace(/```$/i, '').trim();
   const parsed = JSON.parse(raw);
-  if (!parsed.title) throw new Error('Не удалось разобрать сгенерированный урок.');
+  if (!parsed || typeof parsed !== 'object' || !parsed.title) {
+    throw new Error('Не удалось разобрать сгенерированный урок.');
+  }
   return parsed;
 }

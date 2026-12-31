@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, Save, X } from 'lucide-react';
 import { createBlankLesson, normalizeCourse } from '@/content/courses';
 import { generateGeminiLesson, isCloudAiEnabled } from '@/services/ai';
@@ -38,6 +38,16 @@ export default function CourseBuilderModal({
   const isCloudReady = isCloudAiEnabled(aiSettings, serverHealth);
   const activeLesson =
     selected !== 'course' ? draft.lessons.find((l) => l.id === selected) || null : null;
+
+  useEffect(() => {
+    if (draft.mode === 'language' && (lessonSubTab === 'code' || lessonSubTab === 'checks')) {
+      setLessonSubTab('theory');
+    } else if (draft.mode === 'theory' && lessonSubTab !== 'theory' && lessonSubTab !== 'quiz') {
+      setLessonSubTab('theory');
+    } else if (draft.mode !== 'language' && lessonSubTab === 'lemmas') {
+      setLessonSubTab('theory');
+    }
+  }, [draft.mode, lessonSubTab]);
 
   const updateCourseField = <K extends keyof Course>(key: K, value: Course[K]) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
@@ -85,11 +95,28 @@ export default function CourseBuilderModal({
     }));
   };
 
+  const renumberByModules = (lessons: Lesson[], modules: Course['modules']) => {
+    const ordered: Lesson[] = [];
+    const seen = new Set<string>();
+    for (const mod of modules) {
+      for (const l of lessons) {
+        if (l.moduleId === mod.id && !seen.has(l.id)) {
+          ordered.push(l);
+          seen.add(l.id);
+        }
+      }
+    }
+    for (const l of lessons) {
+      if (!seen.has(l.id)) ordered.push(l);
+    }
+    return ordered.map((l, i) => ({ ...l, num: i + 1 }));
+  };
+
   const addLesson = (moduleId: string) => {
     const nl = createBlankLesson(moduleId, draft.lessons.length + 1, draft.mode, draft.badge);
     setDraft((prev) => ({
       ...prev,
-      lessons: [...prev.lessons, nl].map((l, i) => ({ ...l, num: i + 1 })),
+      lessons: renumberByModules([...prev.lessons, nl], prev.modules),
     }));
     setSelected(nl.id);
     setLessonSubTab('theory');
@@ -102,20 +129,29 @@ export default function CourseBuilderModal({
     }
     setDraft((prev) => ({
       ...prev,
-      lessons: prev.lessons.filter((l) => l.id !== lessonId).map((l, i) => ({ ...l, num: i + 1 })),
+      lessons: renumberByModules(
+        prev.lessons.filter((l) => l.id !== lessonId),
+        prev.modules
+      ),
     }));
     if (selected === lessonId) setSelected('course');
   };
 
   const moveLesson = (lessonId: string, delta: number) => {
     setDraft((prev) => {
-      const idx = prev.lessons.findIndex((l) => l.id === lessonId);
-      const nextIdx = idx + delta;
-      if (idx < 0 || nextIdx < 0 || nextIdx >= prev.lessons.length) return prev;
+      const target = prev.lessons.find((l) => l.id === lessonId);
+      if (!target) return prev;
+      const modIndices = prev.lessons
+        .map((l, i) => (l.moduleId === target.moduleId ? i : -1))
+        .filter((i) => i >= 0);
+      const curPos = modIndices.findIndex((i) => prev.lessons[i].id === lessonId);
+      const nextPos = curPos + delta;
+      if (curPos < 0 || nextPos < 0 || nextPos >= modIndices.length) return prev;
       const copy = [...prev.lessons];
-      const [item] = copy.splice(idx, 1);
-      copy.splice(nextIdx, 0, item);
-      return { ...prev, lessons: copy.map((l, i) => ({ ...l, num: i + 1 })) };
+      const idxA = modIndices[curPos];
+      const idxB = modIndices[nextPos];
+      [copy[idxA], copy[idxB]] = [copy[idxB], copy[idxA]];
+      return { ...prev, lessons: renumberByModules(copy, prev.modules) };
     });
   };
 
@@ -124,26 +160,38 @@ export default function CourseBuilderModal({
     setAiBusy(true);
     setAiErr('');
     try {
-      const generated = await generateGeminiLesson({
+      const generated = (await generateGeminiLesson({
         settings: aiSettings,
         courseTitle: draft.title,
         mode: draft.mode,
         codeLang: draft.codeLang,
         topic: aiTopic.trim(),
         level: draft.level,
-      });
+      })) as Record<string, any>;
       const base = createBlankLesson(modId, draft.lessons.length + 1, draft.mode, draft.badge);
-      const merged: Lesson = {
+      const mergedRaw: Record<string, any> = {
         ...base,
         ...generated,
         id: base.id,
         moduleId: modId,
         num: draft.lessons.length + 1,
         track: draft.badge,
+        keyTakeaways: Array.isArray(generated.keyTakeaways)
+          ? generated.keyTakeaways.map(String)
+          : base.keyTakeaways,
+        hints: Array.isArray(generated.hints) ? generated.hints.map(String) : base.hints,
+        checks: Array.isArray(generated.checks) ? generated.checks : [],
+        quiz: Array.isArray(generated.quiz) ? generated.quiz : [],
+        lemmas: Array.isArray(generated.lemmas) ? generated.lemmas : [],
       };
+      const normalizedContainer = normalizeCourse(
+        { ...draft, lessons: [mergedRaw] },
+        false
+      );
+      const merged = normalizedContainer.lessons[0] || base;
       setDraft((prev) => ({
         ...prev,
-        lessons: [...prev.lessons, merged].map((l, i) => ({ ...l, num: i + 1 })),
+        lessons: renumberByModules([...prev.lessons, merged], prev.modules),
       }));
       setSelected(merged.id);
       setAiTopic('');

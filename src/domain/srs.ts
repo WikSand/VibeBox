@@ -10,9 +10,11 @@ export type SrsQuality = 0 | 1 | 2 | 3;
  */
 export function scheduleSrsReview(
   prev: Partial<SrsEntry> | null = null,
-  quality: number = 2,
+  rawQuality: number = 2,
   now: number = Date.now()
 ): SrsEntry {
+  const qNum = Number(rawQuality);
+  const quality = Number.isFinite(qNum) ? Math.max(0, Math.min(3, Math.round(qNum))) : 0;
   const easePrev = Number(prev?.ease) || 2.5;
   const repsPrev = Number(prev?.reps) || 0;
   const intervalPrev = Number(prev?.interval) || 0;

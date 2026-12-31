@@ -49,4 +49,30 @@ describe('shared/workspace layoutModel', () => {
     const snapped = applyEdgeMagnetism(1.8, 2.1, 40, 40, []);
     expect(snapped).toEqual({ x: 1, y: 1 });
   });
+
+  it('sanitizes NaN/negative colSizes, rowSizes, and prevRect in reconcileState', () => {
+    const base = buildInitialState(panes, 'columns');
+    const reconciled = reconcileState(
+      {
+        colSizes: [Number.NaN, -10, 50],
+        rowSizes: [0, 50, 50],
+        floats: {
+          lesson: {
+            x: 10,
+            y: 10,
+            w: 40,
+            h: 40,
+            opacity: 1,
+            maximized: true,
+            prevRect: { x: Number.NaN, y: 10, w: 40, h: 40 },
+          },
+        },
+      },
+      panes,
+      'columns'
+    );
+    expect(reconciled.colSizes).toEqual(base.colSizes);
+    expect(reconciled.rowSizes).toEqual(base.rowSizes);
+    expect(reconciled.floats.lesson.prevRect).toBeNull();
+  });
 });

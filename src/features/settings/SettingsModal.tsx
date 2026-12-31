@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Code2, Database, Palette, RefreshCw, ShieldCheck, Volume2, X } from 'lucide-react';
 import { DEFAULT_UI_SETTINGS } from '@/services/theme';
 import type { AiSettings, ServerHealth, SettingsTabId, UiSettings, UpdaterState, UserProgress } from '@/types';
@@ -61,6 +61,10 @@ export default function SettingsModal({
 }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTabId>(initialTab);
   const ui: UiSettings = { ...DEFAULT_UI_SETTINGS, ...uiSettings };
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>

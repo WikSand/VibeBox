@@ -17,7 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { InlineMd, MarkdownBlock } from '@/shared/RichText';
-import { speakText } from '@/services/tts';
+import { speakText, stopSpeech } from '@/services/tts';
 import { isSrsMastered } from '@/services/srs';
 import WorkspaceCanvas from '@/shared/workspace/WorkspaceCanvas';
 import type { Course, LemmaRecord, Lesson, QuizScoreEntry, SrsEntry } from '@/types';
@@ -38,6 +38,7 @@ interface LanguageLessonViewProps {
   prevLesson?: Lesson | null;
   nextLesson?: Lesson | null;
   isCompleted: boolean;
+  isCompact?: boolean;
   quizBest?: QuizScoreEntry;
   lemmaSrs?: Record<string, SrsEntry>;
   onOpenCurriculum: () => void;
@@ -55,6 +56,7 @@ export default function LanguageLessonView({
   prevLesson,
   nextLesson,
   isCompleted,
+  isCompact = false,
   quizBest,
   lemmaSrs = {},
   onOpenCurriculum,
@@ -80,6 +82,7 @@ export default function LanguageLessonView({
   const [quizSubmitted, setQuizSubmitted] = useState(false);
 
   useEffect(() => {
+    stopSpeech();
     setLeftTab('theory');
     setExIdx(0);
     setSolvedMap({});
@@ -90,6 +93,9 @@ export default function LanguageLessonView({
     setShowHint(false);
     setAnswers({});
     setQuizSubmitted(false);
+    return () => {
+      stopSpeech();
+    };
   }, [lesson.id]);
 
   const targetLang = course?.targetLang || 'en-US';
@@ -115,14 +121,13 @@ export default function LanguageLessonView({
   };
 
   const markSolved = (id: string) => {
-    setSolvedMap((prev) => {
-      const next = { ...prev, [id]: true };
-      const count = Object.values(next).filter(Boolean).length;
-      if (exercises.length > 0 && count === exercises.length) {
-        onCompleteLesson?.(lesson);
-      }
-      return next;
-    });
+    if (solvedMap[id]) return;
+    const next = { ...solvedMap, [id]: true };
+    setSolvedMap(next);
+    const count = Object.values(next).filter(Boolean).length;
+    if (exercises.length > 0 && count === exercises.length) {
+      onCompleteLesson?.(lesson);
+    }
   };
 
   const handleCheckExercise = () => {
@@ -732,6 +737,7 @@ export default function LanguageLessonView({
     <WorkspaceCanvas
       storageKey="lang-lesson"
       defaultLayout="split"
+      isCompact={isCompact}
       panes={[
         {
           id: 'theory',

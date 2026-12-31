@@ -60,6 +60,7 @@ export default function AppRouter({
   const deletePlaygroundProject = useProgressStore((s) => s.deletePlaygroundProject);
   const addLemmaToSrs = useProgressStore((s) => s.addLemmaToSrs);
   const addBatchLemmasToSrs = useProgressStore((s) => s.addBatchLemmasToSrs);
+  const removeLemmaSrs = useProgressStore((s) => s.removeLemmaSrs);
   const reviewLemma = useProgressStore((s) => s.reviewLemma);
   const completeLanguageLesson = useProgressStore((s) => s.completeLanguageLesson);
   const recordQuizScore = useProgressStore((s) => s.recordQuizScore);
@@ -90,7 +91,7 @@ export default function AppRouter({
           stats={stats}
           lemmaSummary={lemmaSummary}
           onContinueLesson={() => setView('learn')}
-          onSelectDomain={(dom) => switchDomainView(dom)}
+          onSelectDomain={(dom, targetView) => switchDomainView(dom, targetView)}
           onNavigate={(v) => setView(v)}
           onCreateCourse={() => setEditingCourse(createBlankCourse())}
         />
@@ -113,8 +114,11 @@ export default function AppRouter({
           }}
           onDuplicateCourse={duplicateCourse}
           onDeleteCourse={deleteCourse}
-          onImportCourse={(course, openImmediately) => importCourse(course, openImmediately)}
-          onOpenSettings={() => openSettings('gemini')}
+          onImportCourse={(course, openImmediately) => {
+            importCourse(course, openImmediately);
+            if (openImmediately) setView('learn');
+          }}
+          onOpenSettings={(tab) => openSettings(tab || 'gemini')}
         />
       );
     }
@@ -128,6 +132,7 @@ export default function AppRouter({
           prevLesson={prevLesson}
           nextLesson={nextLesson}
           isCompleted={progress.completedLessons.includes(currentLesson.id)}
+          isCompact={isCompact}
           quizBest={progress.quizScores?.[currentLesson.id]}
           lemmaSrs={progress.lemmaSrs}
           onOpenCurriculum={() => setSidebarOpen((s) => !s)}
@@ -157,6 +162,7 @@ export default function AppRouter({
           onReviewLemma={reviewLemma}
           onAddToSrs={addLemmaToSrs}
           onAddBatchToSrs={addBatchLemmasToSrs}
+          onRemoveLemmaSrs={removeLemmaSrs}
           onLemmasChanged={() => {
             void refreshLemmaSummary();
           }}
@@ -182,6 +188,7 @@ export default function AppRouter({
       return (
         <PracticeView
           theme={activePreset.mode}
+          isCompact={isCompact}
           editorPrefs={editorPrefs}
           aiSettings={aiSettings}
           serverHealth={serverHealth}
@@ -204,6 +211,7 @@ export default function AppRouter({
       return (
         <PlaygroundView
           theme={activePreset.mode}
+          isCompact={isCompact}
           editorPrefs={editorPrefs}
           initialDraft={playgroundDraft}
           savedProjects={progress.savedProjects}
@@ -252,7 +260,7 @@ export default function AppRouter({
   };
 
   return (
-    <Suspense fallback={<div className="loading-screen">Загрузка раздела...</div>}>
+    <Suspense fallback={<div className="splash-screen">Загрузка раздела...</div>}>
       {renderView()}
     </Suspense>
   );

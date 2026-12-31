@@ -246,7 +246,7 @@ export function applyUiSettings(rawSettings: Partial<UiSettings> = {}): void {
     root.style.setProperty(k, v);
   });
 
-  const accent = /^#[0-9a-f]{3,6}$/i.test(s.accentColor || '') ? s.accentColor : '#5865f2';
+  const accent = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s.accentColor || '') ? s.accentColor : '#5865f2';
   const [ar, ag, ab] = hexToRgb(accent);
   root.style.setProperty('--accent', accent);
   root.style.setProperty('--accent-hover', darkenHex(accent, preset.mode === 'dark' ? 0.86 : 0.82));

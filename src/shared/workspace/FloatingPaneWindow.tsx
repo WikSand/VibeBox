@@ -59,7 +59,10 @@ export default function FloatingPaneWindow({
       <div
         className="ws-card-chrome float-chrome"
         onPointerDown={onStartInteraction('move')}
-        onDoubleClick={() => onSnap('max')}
+        onDoubleClick={(e) => {
+          if ((e.target as HTMLElement).closest('button, input, select, a')) return;
+          onSnap('max');
+        }}
       >
         <div className="ws-card-title">
           <GripVertical size={12} className="ws-grip" />

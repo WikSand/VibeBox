@@ -56,19 +56,29 @@ export default function PreviewPane({
   const [reloadKey, setReloadKey] = useState(0);
   const [consoleOpen, setConsoleOpen] = useState(showConsole);
   const [logs, setLogs] = useState<ConsoleEntry[]>([]);
-  const [debounced, setDebounced] = useState({ html, css, js });
-  const runIdRef = useRef(0);
+  const [debounced, setDebounced] = useState(() => ({ html, css, js, runId: 1 }));
+  const runIdRef = useRef(1);
+  const isFirstMountRef = useRef(true);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  runIdRef.current = debounced.runId;
 
   useEffect(() => {
     setConsoleOpen(showConsole);
   }, [showConsole]);
 
   useEffect(() => {
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
     const t = setTimeout(() => {
-      runIdRef.current += 1;
       setLogs([]);
-      setDebounced({ html, css, js });
+      setDebounced((prev) => {
+        const nextRunId = prev.runId + 1;
+        runIdRef.current = nextRunId;
+        return { html, css, js, runId: nextRunId };
+      });
     }, 220);
     return () => clearTimeout(t);
   }, [html, css, js, reloadKey]);
@@ -95,10 +105,10 @@ export default function PreviewPane({
         showOutlines,
         js: showConsole ? debounced.js : '',
         captureConsole: showConsole,
-        runId: String(runIdRef.current),
+        runId: String(debounced.runId),
         allowExternal,
       }),
-    [debounced.html, debounced.css, debounced.js, showOutlines, showConsole, allowExternal]
+    [debounced.html, debounced.css, debounced.js, debounced.runId, showOutlines, showConsole, allowExternal]
   );
 
   const empty = useMemo(

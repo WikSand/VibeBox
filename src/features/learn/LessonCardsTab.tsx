@@ -126,20 +126,22 @@ export default function LessonCardsTab({
       }
       setPickedOpt(null);
       setFlipped(false);
+      const isLastCard = wasCorrect && queue.length <= 1;
       setQueue((prev) => {
         const rest = prev.slice(1);
         if (!wasCorrect) {
           const insertAt = Math.min(rest.length, 2);
           return [...rest.slice(0, insertAt), currentCard.id, ...rest.slice(insertAt)];
         }
-        if (rest.length === 0) {
-          setRoundDone(true);
-        }
         return rest;
       });
+      if (isLastCard) {
+        setRoundDone(true);
+      }
     },
     [
       currentCard,
+      queue.length,
       lesson.id,
       masteredSet,
       masteredCount,

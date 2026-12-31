@@ -20,6 +20,7 @@ interface LessonWorkspaceState {
   compactTab: CompactTabId;
   loadedLessonKey: string;
 
+  invalidateLoadedLesson: () => void;
   syncWithLesson: (
     lesson: Lesson,
     courseId: string,
@@ -50,6 +51,8 @@ interface LessonWorkspaceState {
   ) => void;
 }
 
+let checkSeq = 0;
+
 export const useLessonWorkspaceStore = create<LessonWorkspaceState>((set, get) => ({
   html: '',
   css: '',
@@ -62,6 +65,8 @@ export const useLessonWorkspaceStore = create<LessonWorkspaceState>((set, get) =
   editorTab: 'html',
   compactTab: 'lesson',
   loadedLessonKey: '',
+
+  invalidateLoadedLesson: () => set({ loadedLessonKey: '', lessonInteracted: false }),
 
   syncWithLesson: (lesson, courseId, courseMode, lessonCodeMap) => {
     const key = `${courseId}:${lesson.id}`;
@@ -133,8 +138,13 @@ export const useLessonWorkspaceStore = create<LessonWorkspaceState>((set, get) =
       }
       return;
     }
+    const seq = ++checkSeq;
+    const targetKey = get().loadedLessonKey;
     const { html, css, js, code } = get();
     const res = await executeValidatorChecks(lesson.checks, html, css, js, code);
+    if (seq !== checkSeq || get().loadedLessonKey !== targetKey) {
+      return;
+    }
     set({ checkResults: res });
     const allPassed = res.length > 0 && res.every((r) => r.passed);
     if (allPassed) {

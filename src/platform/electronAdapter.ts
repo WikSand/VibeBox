@@ -182,7 +182,7 @@ export function createElectronAdapter(): PlatformAdapter {
     openExternal(url: string): boolean {
       const desktop = api();
       if (desktop?.openExternal) {
-        desktop.openExternal(url);
+        Promise.resolve(desktop.openExternal(url)).catch(() => {});
         return true;
       }
       window.open(url, '_blank', 'noopener,noreferrer');
@@ -203,10 +203,26 @@ export function createElectronAdapter(): PlatformAdapter {
       return desktop.ttsHealth({ endpoint });
     },
 
-    async ttsSpeak({ text, voice, speed, endpoint }): Promise<Blob> {
+    async ttsSpeak({ text, voice, speed, endpoint, signal }): Promise<Blob> {
       const desktop = api();
       if (!desktop?.ttsSpeak) throw new Error('TTS IPC недоступен.');
-      const res = await desktop.ttsSpeak({ text, voice, speed, endpoint });
+      if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      const res = await new Promise<Awaited<ReturnType<typeof desktop.ttsSpeak>>>((resolve, reject) => {
+        const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+        signal?.addEventListener('abort', onAbort, { once: true });
+        desktop.ttsSpeak({ text, voice, speed, endpoint }).then(
+          (data) => {
+            signal?.removeEventListener('abort', onAbort);
+            resolve(data);
+          },
+          (err) => {
+            signal?.removeEventListener('abort', onAbort);
+            reject(err);
+          }
+        );
+      });
       if (!res?.ok || !res?.audioBase64) {
         throw new Error(res?.error || 'Сервер Kokoro TTS не вернул аудио.');
       }
@@ -244,35 +260,47 @@ export function createElectronAdapter(): PlatformAdapter {
     },
 
     async updaterSaveConfig(cfg) {
-      return api()!.updaterSaveConfig(cfg);
+      const fn = api()?.updaterSaveConfig;
+      return fn ? fn(cfg) : {};
     },
 
     async updaterSelectProjectDir() {
-      return api()!.updaterSelectProjectDir();
+      const fn = api()?.updaterSelectProjectDir;
+      return fn ? fn() : { canceled: true };
     },
 
     async updaterApplyLocalFile() {
-      return api()!.updaterApplyLocalFile();
+      const fn = api()?.updaterApplyLocalFile;
+      return fn ? fn() : { canceled: true };
     },
 
     async updaterApplyLocalFolder() {
-      return api()!.updaterApplyLocalFolder();
+      const fn = api()?.updaterApplyLocalFolder;
+      return fn ? fn() : { canceled: true };
     },
 
     async updaterCheckRemote(payload) {
-      return api()!.updaterCheckRemote(payload);
+      const fn = api()?.updaterCheckRemote;
+      if (!fn) throw new Error('Updater IPC недоступен.');
+      return fn(payload);
     },
 
     async updaterInstallRemote(payload) {
-      return api()!.updaterInstallRemote(payload);
+      const fn = api()?.updaterInstallRemote;
+      if (!fn) throw new Error('Updater IPC недоступен.');
+      return fn(payload);
     },
 
     async updaterRollback() {
-      return api()!.updaterRollback();
+      const fn = api()?.updaterRollback;
+      if (!fn) throw new Error('Updater IPC недоступен.');
+      return fn();
     },
 
     async updaterResetToBundled() {
-      return api()!.updaterResetToBundled();
+      const fn = api()?.updaterResetToBundled;
+      if (!fn) throw new Error('Updater IPC недоступен.');
+      return fn();
     },
 
     async updaterReloadApp() {

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { getAllLemmasFast, type NormalizedLemma } from '@/services/lemmaDb';
 import { ENGLISH_CORE_LESSONS } from '@/content/courses/englishCore';
-import { speakText } from '@/services/tts';
+import { speakText, stopSpeech } from '@/services/tts';
 import type { LanguageExercise } from '@/types';
 
 function shuffle<T>(arr: T[]): T[] {
@@ -181,6 +181,12 @@ export default function LanguagePracticeView({
   );
 
   useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = ((e.target as HTMLElement | null)?.tagName || '').toUpperCase();
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
@@ -190,7 +196,7 @@ export default function LanguagePracticeView({
           e.preventDefault();
           handlePickTranslate(opt);
         }
-      } else if (e.key === 'Enter' && feedback) {
+      } else if (e.key === 'Enter' && feedback && (mode !== 'build' || feedback.ok)) {
         e.preventDefault();
         nextRound();
       }
@@ -200,7 +206,7 @@ export default function LanguagePracticeView({
   }, [mode, pickedChoice, translateTask, feedback, handlePickTranslate, nextRound]);
 
   const handleCheckBuild = () => {
-    if (!buildTask) return;
+    if (!buildTask || feedback?.ok) return;
     const userText = pickedChips.map((c) => c.word).join(' ');
     if (norm(userText) === norm(buildTask.target)) {
       setScore((s) => ({ ...s, ok: s.ok + 1 }));
@@ -213,7 +219,7 @@ export default function LanguagePracticeView({
   };
 
   const handleCheckFill = () => {
-    if (!fillTask || !fillVal.trim()) return;
+    if (!fillTask || !fillVal.trim() || feedback?.ok) return;
     if (norm(fillVal) === norm(fillTask.answer)) {
       setScore((s) => ({ ...s, ok: s.ok + 1 }));
       setFeedback({ ok: true, msg: `Верно! Полное предложение: «${fillTask.lemmaObj.example}»` });
@@ -283,6 +289,14 @@ export default function LanguagePracticeView({
       </div>
 
       <div className="flash-wrap">
+        {((mode === 'translate' && !translateTask) ||
+          (mode === 'build' && !buildTask) ||
+          (mode === 'fill' && !fillTask)) && (
+          <div className="flash-done-box">
+            <h3>Нет заданий для выбранного уровня ({levelFilter})</h3>
+            <p>Загрузите базу слов или выберите «Все уровни» для продолжения практики.</p>
+          </div>
+        )}
         {mode === 'translate' && translateTask && (
           <div className="flash-quiz-shell">
             <div className={`flash-prompt-card ${feedback ? (feedback.ok ? 'ok' : 'bad') : ''}`}>
@@ -409,7 +423,12 @@ export default function LanguagePracticeView({
                 )}
 
                 <div className="lang-ex-actions">
-                  <button type="button" className="btn-primary" onClick={handleCheckBuild}>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={Boolean(feedback?.ok)}
+                    onClick={handleCheckBuild}
+                  >
                     Проверить
                   </button>
                   <button
@@ -485,7 +504,12 @@ export default function LanguagePracticeView({
                 )}
 
                 <div className="lang-ex-actions">
-                  <button type="button" className="btn-primary" onClick={handleCheckFill}>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={Boolean(feedback?.ok)}
+                    onClick={handleCheckFill}
+                  >
                     Проверить
                   </button>
                   <button

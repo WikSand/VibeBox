@@ -65,6 +65,7 @@ export default function FlashcardsTab({
   const [idx, setIdx] = useState(0);
 
   const [selectedOptId, setSelectedOptId] = useState<string | null>(null);
+  const [answeredCard, setAnsweredCard] = useState<RawFlashcard | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [sessionStats, setSessionStats] = useState({ right: 0, wrong: 0 });
 
@@ -80,7 +81,7 @@ export default function FlashcardsTab({
   }, [filter, doneSet, orderShuffled, roundSeed]);
 
   const safeIdx = cards.length > 0 ? idx % cards.length : 0;
-  const card = cards[safeIdx] || null;
+  const card = (answeredCard && selectedOptId !== null ? answeredCard : cards[safeIdx]) || null;
 
   const options = useMemo(() => {
     if (!card) return [];
@@ -94,21 +95,29 @@ export default function FlashcardsTab({
 
   const resetCardState = useCallback(() => {
     setSelectedOptId(null);
+    setAnsweredCard(null);
     setFlipped(false);
   }, []);
 
   const move = useCallback(
     (delta: number) => {
-      if (cards.length === 0) return;
+      const wasRemovedFromTodo =
+        filter === 'TODO' && answeredCard && !cards.some((c) => c.id === answeredCard.id);
       resetCardState();
-      setIdx((prev) => (prev + delta + cards.length) % cards.length);
+      if (cards.length === 0) {
+        setIdx(0);
+        return;
+      }
+      const step = wasRemovedFromTodo && delta > 0 ? delta - 1 : delta;
+      setIdx((prev) => (prev + step + cards.length) % cards.length);
     },
-    [cards.length, resetCardState]
+    [cards, filter, answeredCard, resetCardState]
   );
 
   const handleChooseOption = useCallback(
     (opt: FlashOption) => {
       if (!card || answered) return;
+      setAnsweredCard(card);
       setSelectedOptId(opt.id);
       if (opt.isCorrect) {
         setSessionStats((s) => ({ ...s, right: s.right + 1 }));

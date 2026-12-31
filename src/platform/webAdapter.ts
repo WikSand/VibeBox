@@ -290,22 +290,24 @@ export function createWebAdapter(): PlatformAdapter {
 
     async ttsSpeak({ text, voice, speed, endpoint, signal }): Promise<Blob> {
       if (isHttpApp()) {
+        let proxyResp: Response | null = null;
         try {
-          const proxyResp = await fetch('/api/tts/speak', {
+          proxyResp = await fetch('/api/tts/speak', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ text, voice, speed, endpoint }),
             signal,
           });
-          if (proxyResp.status !== 404) {
-            if (!proxyResp.ok) {
-              const errData = (await proxyResp.json().catch(() => ({}))) as { error?: string };
-              throw new Error(errData.error || `Kokoro proxy HTTP ${proxyResp.status}`);
-            }
-            return await proxyResp.blob();
-          }
         } catch (err) {
           if (err instanceof Error && err.name === 'AbortError') throw err;
+          proxyResp = null;
+        }
+        if (proxyResp && proxyResp.status !== 404) {
+          if (!proxyResp.ok) {
+            const errData = (await proxyResp.json().catch(() => ({}))) as { error?: string };
+            throw new Error(errData.error || `Kokoro proxy HTTP ${proxyResp.status}`);
+          }
+          return await proxyResp.blob();
         }
       }
 

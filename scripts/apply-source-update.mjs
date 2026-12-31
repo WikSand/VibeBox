@@ -6,14 +6,12 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const { readZipEntries } = require('../electron/zipSafe.cjs');
+const { isProtectedSourceTop } = require('../shared/updaterUtils.cjs');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const isWin = process.platform === 'win32';
 const npmCmd = isWin ? 'npm.cmd' : 'npm';
-
-// Paths that must NEVER be overwritten or deleted
-const PROTECTED_TOP = new Set(['node_modules', '.env', '.git', 'release', 'dist', '.kokoro-venv', '.kokoro-python', '.kokoro-models', '.kokoro-tools', '.kokoro-cache']);
 
 function findLatestZip(argPath) {
   if (argPath && argPath.trim()) {
@@ -90,6 +88,7 @@ function pushLiveDistToInstalledApp(newVersion) {
       {
         format: 'markuplab-ui-patch-v1',
         version: newVersion,
+        bundledBaseVersion: newVersion,
         appliedAt: new Date().toISOString(),
         source: 'update-project.bat',
       },
@@ -140,8 +139,7 @@ try {
 
   let updatedCount = 0;
   for (const entry of normalized) {
-    const top = entry.name.split('/')[0];
-    if (PROTECTED_TOP.has(top)) continue;
+    if (isProtectedSourceTop(entry.name)) continue;
     const dest = path.resolve(ROOT, entry.name);
     if (!dest.startsWith(ROOT + path.sep) && dest !== ROOT) {
       throw new Error(`Blocked unsafe path: ${entry.name}`);

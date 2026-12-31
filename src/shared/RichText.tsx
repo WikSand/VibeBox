@@ -101,7 +101,7 @@ export function MarkdownBlock({
 }) {
   const str = String(text || '');
   const segments: Array<{ type: 'text' | 'code'; lang?: string; value: string }> = [];
-  const fenceRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+  const fenceRegex = /```([a-zA-Z0-9_-]*)\r?\n([\s\S]*?)```/g;
   let last = 0;
   let m: RegExpExecArray | null;
 

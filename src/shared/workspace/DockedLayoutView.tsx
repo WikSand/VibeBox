@@ -169,7 +169,7 @@ export default function DockedLayoutView({
     const pane = paneMap.get(id);
     if (!pane) return null;
     const Icon = pane.icon;
-    const idx = ws.order.indexOf(id);
+    const dockIdx = dockedIds.indexOf(id);
 
     return (
       <div
@@ -219,8 +219,8 @@ export default function DockedLayoutView({
                 <button
                   type="button"
                   className="ws-act-btn"
-                  disabled={idx <= 0}
-                  onClick={() => onMoveOrder(id, -1)}
+                  disabled={dockIdx <= 0}
+                  onClick={() => dockIdx > 0 && onSwapPanes(id, dockedIds[dockIdx - 1])}
                   title="Переместить область левее / выше"
                 >
                   <ArrowLeft size={12} />
@@ -228,8 +228,12 @@ export default function DockedLayoutView({
                 <button
                   type="button"
                   className="ws-act-btn"
-                  disabled={idx >= ws.order.length - 1}
-                  onClick={() => onMoveOrder(id, 1)}
+                  disabled={dockIdx < 0 || dockIdx >= dockedIds.length - 1}
+                  onClick={() =>
+                    dockIdx >= 0 &&
+                    dockIdx < dockedIds.length - 1 &&
+                    onSwapPanes(id, dockedIds[dockIdx + 1])
+                  }
                   title="Переместить область правее / ниже"
                 >
                   <ArrowRight size={12} />
@@ -299,7 +303,9 @@ export default function DockedLayoutView({
                   onPointerDown={onStartDockedSplitDrag('sub')}
                   title="Изменить высоту областей"
                 />
-                {renderDockedPane(dockedIds[2], { flex: 1 })}
+                {dockedIds.slice(2).map((extraId) =>
+                  renderDockedPane(extraId, { flex: 1, minHeight: 0 })
+                )}
               </div>
             </>
           )}

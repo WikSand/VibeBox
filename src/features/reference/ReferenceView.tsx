@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { Check, Copy, ExternalLink, Play, Search } from 'lucide-react';
 import { REFERENCE_ITEMS } from '@/content/reference';
 import { InlineMd } from '@/shared/RichText';
@@ -13,6 +13,14 @@ export default function ReferenceView({ onOpenInPlayground }: ReferenceViewProps
   const [lang, setLang] = useState<'ALL' | 'HTML' | 'CSS'>('ALL');
   const [cat, setCat] = useState('ALL');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    },
+    []
+  );
 
   const categories = useMemo(() => {
     const set = new Set(
@@ -38,7 +46,8 @@ export default function ReferenceView({ onOpenInPlayground }: ReferenceViewProps
   const handleCopy = (name: string, code: string) => {
     navigator.clipboard?.writeText(code).catch(() => {});
     setCopiedId(name);
-    setTimeout(() => setCopiedId(null), 1500);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedId(null), 1500);
   };
 
   return (

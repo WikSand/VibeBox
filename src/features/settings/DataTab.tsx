@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { AlertCircle, Download, Upload } from 'lucide-react';
+import { isValidProgressBackup } from '@/services/storage';
 import type { UserProgress } from '@/types';
 
 export default function DataTab({
@@ -56,7 +57,12 @@ export default function DataTab({
               reader.onload = () => {
                 setImportError('');
                 try {
-                  onImportBackup(JSON.parse(String(reader.result)) as Partial<UserProgress>);
+                  const parsed = JSON.parse(String(reader.result));
+                  if (!isValidProgressBackup(parsed)) {
+                    setImportError('Выбранный JSON-файл не является корректной резервной копией прогресса.');
+                    return;
+                  }
+                  onImportBackup(parsed as Partial<UserProgress>);
                 } catch {
                   setImportError('Некорректный JSON-файл резервной копии.');
                 }

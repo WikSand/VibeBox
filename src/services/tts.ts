@@ -39,6 +39,7 @@ export const DEFAULT_TTS_CONFIG: TtsConfig = {
 let currentConfig: TtsConfig = { ...DEFAULT_TTS_CONFIG };
 let currentAudio: HTMLAudioElement | null = null;
 let currentAbort: AbortController | null = null;
+let activeAudioResolve: ((value: boolean) => void) | null = null;
 let speakSeq = 0;
 
 const AUDIO_CACHE_MAX = 120;
@@ -144,6 +145,11 @@ export function stopSpeech(): void {
     }
     currentAudio = null;
   }
+  if (activeAudioResolve) {
+    const resolvePrev = activeAudioResolve;
+    activeAudioResolve = null;
+    resolvePrev(false);
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
       window.speechSynthesis.cancel();
@@ -189,17 +195,22 @@ function playAudioUrl(url: string, seqId: number): Promise<boolean> {
     }
     const audio = new Audio(url);
     currentAudio = audio;
-    audio.onended = () => {
+    const finishResolve = (ok: boolean) => {
+      if (activeAudioResolve === finishResolve) activeAudioResolve = null;
       if (currentAudio === audio) currentAudio = null;
-      resolve(true);
+      resolve(ok);
     };
+    activeAudioResolve = finishResolve;
+    audio.onended = () => finishResolve(true);
     audio.onerror = () => {
+      if (activeAudioResolve === finishResolve) activeAudioResolve = null;
       if (currentAudio === audio) currentAudio = null;
       reject(new Error('Не удалось воспроизвести аудио Kokoro.'));
     };
     const p = audio.play();
     if (p && typeof p.catch === 'function') {
       p.catch((err) => {
+        if (activeAudioResolve === finishResolve) activeAudioResolve = null;
         if (currentAudio === audio) currentAudio = null;
         reject(err);
       });

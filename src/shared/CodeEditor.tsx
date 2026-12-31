@@ -195,6 +195,7 @@ function createEditorTheme({
 interface CodeEditorProps {
   value: string;
   onChange: (val: string) => void;
+  docKey?: string;
   language?: string;
   theme?: ThemeMode;
   themePreset?: string;
@@ -209,6 +210,7 @@ interface CodeEditorProps {
 export default function CodeEditor({
   value,
   onChange,
+  docKey = '',
   language = 'html',
   theme = 'dark',
   themePreset,
@@ -301,7 +303,7 @@ export default function CodeEditor({
       viewRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [docKey]);
 
   useEffect(() => {
     const view = viewRef.current;
