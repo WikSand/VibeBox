@@ -3,6 +3,7 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const { DEFAULT_BASE_URL, listGeminiModels, generateGeminiContent } = require('../../shared/geminiApi.cjs');
+const { version: APP_VERSION } = require('../../package.json');
 
 function resolveServerGeminiParams(req) {
   const headerKey = String(req.header('x-gemini-api-key') || '').trim();
@@ -31,6 +32,7 @@ export function createGeminiRouter() {
       ok: true,
       hasEnvKey: Boolean(process.env.GEMINI_API_KEY),
       runtime: 'node-proxy',
+      version: APP_VERSION,
     });
   });
 

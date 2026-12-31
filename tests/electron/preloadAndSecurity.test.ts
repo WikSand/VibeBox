@@ -70,24 +70,37 @@ describe('electron/preload & security regressions', () => {
 
   it('updaterUtils resolves relative patch/installer URLs, prefers Setup .exe, and blocks case bypasses', () => {
     expect(
-      resolveRemoteAssetUrl('./markuplab-patch-v2.3.1.zip', 'https://example.com/releases/update.json')
-    ).toBe('https://example.com/releases/markuplab-patch-v2.3.1.zip');
+      resolveRemoteAssetUrl('./markuplab-patch-v2.4.0.zip', 'https://example.com/releases/update.json')
+    ).toBe('https://example.com/releases/markuplab-patch-v2.4.0.zip');
 
-    expect(() => validateDownloadUrl('./markuplab-patch-v2.3.1.zip')).toThrow();
+    expect(() => validateDownloadUrl('./markuplab-patch-v2.4.0.zip')).toThrow();
     expect(() => validateDownloadUrl('http://example.com/patch.zip')).toThrow();
     expect(validateDownloadUrl('http://127.0.0.1:4173/patch.zip')).toBe(
       'http://127.0.0.1:4173/patch.zip'
     );
 
     const exe = selectPreferredExeAsset([
-      { name: 'MarkupLab AI 2.3.1.exe' },
-      { name: 'MarkupLab AI Setup 2.3.1.exe' },
+      { name: 'MarkupLab AI 2.4.0.exe' },
+      { name: 'MarkupLab AI Setup 2.4.0.exe' },
     ]);
-    expect(exe?.name).toBe('MarkupLab AI Setup 2.3.1.exe');
+    expect(exe?.name).toBe('MarkupLab AI Setup 2.4.0.exe');
 
     expect(isProtectedSourceTop('.ENV')).toBe(true);
     expect(isProtectedSourceTop('.Git/config')).toBe(true);
     expect(isProtectedSourceTop('Node_Modules/pkg/index.js')).toBe(true);
     expect(isProtectedSourceTop('src/app/App.tsx')).toBe(false);
+  });
+
+  it('package.json and package-lock.json share the same release version', () => {
+    const pkg = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf-8')
+    ) as { version: string };
+    const lock = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'package-lock.json'), 'utf-8')
+    ) as { version: string; packages?: Record<string, { version?: string }> };
+
+    expect(pkg.version).toMatch(/^\d+\.\d+\.\d+/);
+    expect(lock.version).toBe(pkg.version);
+    expect(lock.packages?.['']?.version).toBe(pkg.version);
   });
 });

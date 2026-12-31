@@ -466,7 +466,7 @@ export default function App() {
         xp={stats.xp}
         isCloudAi={isCloudAi}
         model={aiSettings.model}
-        appVersion={updaterState?.activeVersion || updaterState?.bundledVersion}
+        appVersion={updaterState?.activeVersion || updaterState?.bundledVersion || __APP_VERSION__}
         isPatched={Boolean(updaterState?.isPatched)}
         onOpenCourses={() => setView('courses')}
         onOpenGeminiSettings={() => openSettings('gemini')}

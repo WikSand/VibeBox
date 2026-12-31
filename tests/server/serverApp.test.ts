@@ -1,6 +1,12 @@
+import fs from 'fs';
+import path from 'path';
 import { describe, it, expect, afterEach } from 'vitest';
 import type { Server } from 'http';
 import { createApp } from '../../server/createApp.mjs';
+
+const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf-8')) as {
+  version: string;
+};
 
 let activeServer: Server | null = null;
 
@@ -26,9 +32,10 @@ describe('server/createApp HTTP endpoints', () => {
     const base = await startTestServer();
     const res = await fetch(`${base}/api/health`);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean; runtime: string };
+    const body = (await res.json()) as { ok: boolean; runtime: string; version?: string };
     expect(body.ok).toBe(true);
     expect(body.runtime).toBe('node-proxy');
+    expect(body.version).toBe(pkg.version);
   });
 
   it('POST /api/gemini/chat rejects requests without x-ml-allow-network header', async () => {

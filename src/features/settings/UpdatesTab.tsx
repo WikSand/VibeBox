@@ -280,6 +280,15 @@ export default function UpdatesTab({
   if (!isElectron) {
     return (
       <div className="stack-15">
+        <div className="data-card">
+          <div>
+            <strong>Версия приложения: v{__APP_VERSION__} (веб-режим)</strong>
+            <p>
+              Сборка интерфейса соответствует версии <code>v{__APP_VERSION__}</code>. Прогресс,
+              курсы и настройки хранятся локально в браузере.
+            </p>
+          </div>
+        </div>
         <div className="info-banner">
           <ShieldCheck size={16} />
           <div>

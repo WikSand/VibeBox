@@ -18,6 +18,7 @@ export interface ServerHealth {
   ok: boolean;
   runtime: string;
   hasEnvKey: boolean;
+  version?: string;
   checked?: boolean;
 }
 
